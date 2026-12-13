@@ -5,7 +5,10 @@ import numpy as np
 
 def _trimf(x: float | np.ndarray, abc: tuple[float, float, float]) -> float | np.ndarray:
     a, b, c = abc
-    return np.maximum(0.0, np.minimum((x - a) / max(b - a, 1e-6), (c - x) / max(c - b, 1e-6)))
+    left = np.ones_like(x, dtype=float) if a == b else (x - a) / (b - a)
+    right = np.ones_like(x, dtype=float) if b == c else (c - x) / (c - b)
+    val = np.minimum(left, right)
+    return np.maximum(0.0, val)
 
 
 def evaluate_fuzzy_gate(confidence: float, streak_ratio: float) -> tuple[float, str]:
