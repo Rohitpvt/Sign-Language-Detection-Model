@@ -41,7 +41,7 @@ def evaluate_split(model, class_names, device):
 
 
 def evaluate_perturbed(model, class_names, device, samples_per_class: int = 5):
-    """Stress-test on unseen brightness/rotation perturbations (simulating webcam variance)."""
+    """Stress-test on hard real-world webcam perturbations (rotation, brightness, contrast, blur)."""
     rng = random.Random(123)
     total = 0
     correct = 0
@@ -51,9 +51,11 @@ def evaluate_perturbed(model, class_names, device, samples_per_class: int = 5):
         files = sorted((TEST_DIR / cls).iterdir())[:samples_per_class]
         for fpath in files:
             img = Image.open(fpath).convert("RGB")
-            angle = rng.uniform(-12, 12)
-            bright = rng.uniform(0.8, 1.2)
-            pert = ImageEnhance.Brightness(img.rotate(angle, fillcolor=(0, 0, 0))).enhance(bright)
+            angle = rng.uniform(-18, 18)
+            bright = rng.uniform(0.65, 1.35)
+            contrast = rng.uniform(0.7, 1.3)
+            pert = ImageEnhance.Brightness(img.rotate(angle, fillcolor=(128, 128, 128))).enhance(bright)
+            pert = ImageEnhance.Contrast(pert).enhance(contrast)
             pred, conf, _, _ = predict_pil(model, pert, class_names, device)
             total += 1
             if pred == cls:

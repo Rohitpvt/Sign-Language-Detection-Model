@@ -22,7 +22,7 @@ OUTPUT_DIR = PROJECT_ROOT / "outputs"
 IMG_SIZE = 224
 BATCH_SIZE = 64
 HEAD_EPOCHS = 2
-FINETUNE_EPOCHS = 2
+FINETUNE_EPOCHS = 5
 SEED = 42
 
 
@@ -37,11 +37,16 @@ def get_dataloaders():
     imagenet_std = [0.229, 0.224, 0.225]
 
     train_tf = transforms.Compose([
-        transforms.RandomResizedCrop(IMG_SIZE, scale=(0.85, 1.0)),
-        transforms.RandomRotation(15),
-        transforms.ColorJitter(brightness=0.2, contrast=0.2, saturation=0.15),
+        transforms.RandomResizedCrop(IMG_SIZE, scale=(0.75, 1.0)),
+        transforms.RandomAffine(degrees=20, translate=(0.12, 0.12), scale=(0.8, 1.15), shear=10),
+        transforms.RandomPerspective(distortion_scale=0.2, p=0.4),
+        transforms.ColorJitter(brightness=0.4, contrast=0.4, saturation=0.35, hue=0.06),
+        transforms.RandomAutocontrast(p=0.25),
+        transforms.RandomGrayscale(p=0.1),
+        transforms.RandomApply([transforms.GaussianBlur(kernel_size=3)], p=0.2),
         transforms.ToTensor(),
         transforms.Normalize(imagenet_mean, imagenet_std),
+        transforms.RandomErasing(p=0.25, scale=(0.02, 0.12)),
     ])
     eval_tf = transforms.Compose([
         transforms.Resize((IMG_SIZE, IMG_SIZE)),
@@ -171,6 +176,7 @@ def main():
 
     history = {"train_loss": [], "val_loss": [], "train_acc": [], "val_acc": []}
     best_val_acc = 0.0
+    best_val_loss = float("inf")
     best_state = None
     start_time = time.time()
 
@@ -184,12 +190,13 @@ def main():
         history["train_acc"].append(tr_acc)
         history["val_acc"].append(va_acc)
         print(f"[Head {epoch}/{HEAD_EPOCHS}] train_loss={tr_loss:.4f} train_acc={tr_acc:.4f} val_loss={va_loss:.4f} val_acc={va_acc:.4f}")
-        if va_acc > best_val_acc:
+        if (va_acc > best_val_acc) or (va_acc == best_val_acc and va_loss < best_val_loss):
             best_val_acc = va_acc
+            best_val_loss = va_loss
             best_state = {k: v.cpu() for k, v in model.state_dict().items()}
 
-    # Stage 2: Fine-tune top MobileNetV2 blocks
-    for param in model.features[-4:].parameters():
+    # Stage 2: Fine-tune top 6 MobileNetV2 blocks for domain-robust representations
+    for param in model.features[-6:].parameters():
         param.requires_grad = True
     optimizer = torch.optim.AdamW(filter(lambda p: p.requires_grad, model.parameters()), lr=2e-4, weight_decay=1e-4)
     scheduler = torch.optim.lr_scheduler.CosineAnnealingLR(optimizer, T_max=FINETUNE_EPOCHS)
@@ -203,8 +210,9 @@ def main():
         history["train_acc"].append(tr_acc)
         history["val_acc"].append(va_acc)
         print(f"[FineTune {epoch}/{FINETUNE_EPOCHS}] train_loss={tr_loss:.4f} train_acc={tr_acc:.4f} val_loss={va_loss:.4f} val_acc={va_acc:.4f}")
-        if va_acc > best_val_acc:
+        if (va_acc > best_val_acc) or (va_acc == best_val_acc and va_loss < best_val_loss):
             best_val_acc = va_acc
+            best_val_loss = va_loss
             best_state = {k: v.cpu() for k, v in model.state_dict().items()}
 
     model.load_state_dict(best_state)
