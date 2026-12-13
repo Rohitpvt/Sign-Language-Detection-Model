@@ -9,7 +9,7 @@ from pathlib import Path
 
 import cv2
 from fastapi import FastAPI, File, Form, UploadFile
-from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
+from fastapi.responses import FileResponse, JSONResponse, Response, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from PIL import Image
 import numpy as np
@@ -72,6 +72,11 @@ def _pil_from_request(file_bytes: bytes | None, sample_letter: str | None, sampl
 @app.get("/")
 def serve_home():
     return FileResponse(WEB_DIR / "index.html")
+
+
+@app.get("/favicon.ico")
+def favicon():
+    return Response(status_code=204)
 
 
 @app.get("/api/overview")
