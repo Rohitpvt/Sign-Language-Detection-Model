@@ -1,0 +1,7 @@
+{
+  "ae_size": 64,
+  "val_mse_mean": 0.002032,
+  "val_mse_p99": 0.008643,
+  "ood_threshold": 0.012964,
+  "noise_ood_mse": 0.092655
+}

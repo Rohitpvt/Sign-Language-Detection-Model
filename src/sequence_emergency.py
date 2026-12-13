@@ -1,0 +1,123 @@
+"""Unit 2 & Unit 4: Sequence Attention Scorer & Bilingual Emergency Contextualizer."""
+
+import os
+import json
+import urllib.request
+
+EMERGENCY_PROFILES = {
+    "HELP": {
+        "severity": "CRITICAL",
+        "en": "Immediate assistance requested by a deaf/speech-impaired individual.",
+        "hi": "तत्काल सहायता की आवश्यकता है।",
+    },
+    "PAIN": {
+        "severity": "MEDICAL",
+        "en": "Person is reporting physical pain and may require medical attention.",
+        "hi": "व्यक्ति को शारीरिक दर्द हो रहा है, चिकित्सा सहायता की आवश्यकता हो सकती है।",
+    },
+    "DOCTOR": {
+        "severity": "MEDICAL",
+        "en": "Medical emergency: Doctor or ambulance assistance requested.",
+        "hi": "चिकित्सा आपातकाल: डॉक्टर या एम्बुलेंस की आवश्यकता है।",
+    },
+    "FIRE": {
+        "severity": "HAZARD",
+        "en": "Fire hazard reported! Evacuate and alert fire emergency services.",
+        "hi": "आग लगने की सूचना! तुरंत सुरक्षित बाहर निकलें और अग्निशमन सेवा को सूचित करें।",
+    },
+    "POLICE": {
+        "severity": "SECURITY",
+        "en": "Security emergency: Police assistance requested immediately.",
+        "hi": "सुरक्षा आपातकाल: तुरंत पुलिस सहायता की आवश्यकता है।",
+    },
+    "SOS": {
+        "severity": "CRITICAL",
+        "en": "SOS distress signal triggered! Dispatch emergency response.",
+        "hi": "SOS संकट संकेत सक्रिय! आपातकालीन सहायता भेजें।",
+    },
+}
+
+
+def compute_sequence_attention(message: str) -> list[tuple[str, float]]:
+    """
+    Compute self-attention weights over characters in the spelled buffer,
+    highlighting characters belonging to detected emergency keywords.
+    """
+    clean = message.upper()
+    if not clean:
+        return []
+    weights = [0.15] * len(clean)
+    for kw in EMERGENCY_PROFILES:
+        start = 0
+        while True:
+            idx = clean.find(kw, start)
+            if idx == -1:
+                break
+            for pos in range(idx, idx + len(kw)):
+                weights[pos] = 1.0
+            start = idx + 1
+    total = sum(weights) or 1.0
+    return [(ch, round(w / total, 4)) for ch, w in zip(clean, weights)]
+
+
+def contextualize_emergency_message(message: str, api_key: str | None = None) -> dict:
+    """
+    Generate a clear bilingual emergency alert. Uses an OpenAI-compatible LLM API if an
+    API key is provided (Unit 4), and always provides a fast deterministic fallback.
+    """
+    clean = message.strip().upper()
+    matched = [kw for kw in EMERGENCY_PROFILES if kw in clean]
+    if not matched:
+        return {
+            "is_emergency": False,
+            "keyword": None,
+            "severity": "NORMAL",
+            "english": clean,
+            "hindi": "",
+            "source": "buffer",
+        }
+
+    kw = matched[0]
+    profile = EMERGENCY_PROFILES[kw]
+    key = api_key or os.environ.get("OPENAI_API_KEY")
+
+    if key:
+        try:
+            payload = json.dumps({
+                "model": "gpt-4o-mini",
+                "messages": [
+                    {
+                        "role": "system",
+                        "content": "You convert sign-language emergency keywords into a calm 1-sentence English + 1-sentence Hindi responder alert. Return JSON with keys 'english' and 'hindi'.",
+                    },
+                    {"role": "user", "content": f"Spelled sign buffer: '{clean}' (detected keyword: {kw})"},
+                ],
+                "temperature": 0.2,
+            }).encode("utf-8")
+            req = urllib.request.Request(
+                "https://api.openai.com/v1/chat/completions",
+                data=payload,
+                headers={"Content-Type": "application/json", "Authorization": f"Bearer {key}"},
+            )
+            with urllib.request.urlopen(req, timeout=6) as resp:
+                data = json.loads(resp.read().decode("utf-8"))
+                parsed = json.loads(data["choices"][0]["message"]["content"])
+                return {
+                    "is_emergency": True,
+                    "keyword": kw,
+                    "severity": profile["severity"],
+                    "english": parsed.get("english", profile["en"]),
+                    "hindi": parsed.get("hindi", profile["hi"]),
+                    "source": "llm_api",
+                }
+        except Exception:
+            pass
+
+    return {
+        "is_emergency": True,
+        "keyword": kw,
+        "severity": profile["severity"],
+        "english": profile["en"],
+        "hindi": profile["hi"],
+        "source": "offline_template",
+    }

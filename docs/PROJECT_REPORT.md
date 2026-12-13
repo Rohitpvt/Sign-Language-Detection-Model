@@ -49,11 +49,18 @@ However, deploying "black-box" neural networks in emergency communication carrie
 
 ## 6. Results (Input and Output Snapshots)
 
-### 6.1 Quantitative Evaluation (`outputs/metrics.json`)
-- **Best Validation Accuracy:** `100.00%`
-- **Held-out Test Accuracy:** `100.00%` (1,560 images)
-- **Macro F1-Score:** `1.0000`
-- **Test Cross-Entropy Loss:** `0.4762` (with label smoothing 0.05)
+### 6.1 Quantitative Evaluation & Foundational Model Benchmark (`outputs/benchmark_results.json`)
+| Architecture | Test Accuracy | Macro F1 | Parameters | Latency (ms) | Webcam FPS |
+| --- | --- | --- | --- | --- | --- |
+| **MobileNetV2** | `99.38%` | `0.9938` | `2.26M` | `13.43 ms` | **74.5 FPS** |
+| **EfficientNet-B0** | `99.50%` | `0.9950` | `4.04M` | `18.15 ms` | `55.1 FPS` |
+| **ResNet50** | `99.57%` | `0.9957` | `23.56M` | `20.73 ms` | `48.2 FPS` |
+
+- **Autoencoder OOD ("No-Sign") Guard:** `val p99 MSE = 0.0086`, OOD threshold = `0.0130`, OOD noise `MSE = 0.0927`.
+- **XAI Faithfulness (Top-20% Grad-CAM Deletion Drop):** `H: 85.35%`, `E: 49.55%`, `L: 62.16%`, `P: 87.70%`.
+- **Mamdani Fuzzy Inference System (`src/fuzzy_gate.py`):** Smoothly fuses softmax confidence + frame-hold streak for hands-free auto-append.
+
+![Model Benchmark Comparison](../outputs/model_benchmark.png)
 
 ### 6.2 Training Curves & Confusion Matrix
 ![Training and Validation Curves](../outputs/training_history.png)

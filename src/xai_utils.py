@@ -6,6 +6,7 @@ from pathlib import Path
 import cv2
 import matplotlib.pyplot as plt
 import numpy as np
+import shap
 import torch
 import torch.nn as nn
 from lime import lime_image
@@ -161,3 +162,92 @@ def generate_tsne_plot(embeddings_npz: Path, class_names_path: Path, out_path: P
     fig.tight_layout()
     fig.savefig(out_path, dpi=200)
     plt.close(fig)
+
+
+def compute_shap_explanation(
+    model: nn.Module,
+    pil_img: Image.Image,
+    target_class_idx: int,
+    device: torch.device,
+    max_evals: int = 120,
+) -> np.ndarray:
+    """Compute SHAP PartitionExplainer spatial attribution overlay for the predicted sign."""
+    rgb_img = pil_img.convert("RGB").resize((IMG_SIZE, IMG_SIZE))
+    img_np = np.array(rgb_img, dtype=np.uint8)
+
+    def predict_fn(images: np.ndarray) -> np.ndarray:
+        tensors = torch.stack([EVAL_TRANSFORM(Image.fromarray(im.astype(np.uint8))) for im in images])
+        with torch.no_grad():
+            probs = torch.softmax(model(tensors.to(device)), dim=1).cpu().numpy()
+        return probs
+
+    masker = shap.maskers.Image("blur(32,32)", img_np.shape)
+    explainer = shap.PartitionExplainer(predict_fn, masker)
+    shap_values = explainer(img_np[np.newaxis, ...], max_evals=max_evals, outputs=[target_class_idx])
+
+    vals = shap_values.values[0, ..., 0]  # (H, W, C)
+    attr = np.maximum(vals.sum(axis=-1), 0.0)
+    if attr.max() > 0:
+        attr = attr / attr.max()
+    heatmap_bgr = cv2.applyColorMap(np.uint8(255 * attr), cv2.COLORMAP_INFERNO)
+    heatmap_rgb = cv2.cvtColor(heatmap_bgr, cv2.COLOR_BGR2RGB)
+    return cv2.addWeighted(img_np, 0.55, heatmap_rgb, 0.45, 0)
+
+
+def evaluate_xai_faithfulness(
+    model: nn.Module,
+    pil_img: Image.Image,
+    target_class_idx: int,
+    cam_map: np.ndarray,
+    device: torch.device,
+    top_pct: float = 0.20,
+) -> dict:
+    """
+    Unit 3 Faithfulness Evaluation (Deletion Drop):
+    Mask the top `top_pct` most salient Grad-CAM pixels and measure confidence drop.
+    """
+    rgb_img = pil_img.convert("RGB").resize((IMG_SIZE, IMG_SIZE))
+    orig_np = np.array(rgb_img, dtype=np.uint8)
+
+    with torch.no_grad():
+        t_orig = EVAL_TRANSFORM(rgb_img).unsqueeze(0).to(device)
+        conf_orig = float(torch.softmax(model(t_orig), dim=1)[0, target_class_idx].item())
+
+    thresh = np.quantile(cam_map, 1.0 - top_pct)
+    mask = cam_map >= thresh
+    masked_np = orig_np.copy()
+    mean_color = orig_np.mean(axis=(0, 1)).astype(np.uint8)
+    masked_np[mask] = mean_color
+
+    with torch.no_grad():
+        t_masked = EVAL_TRANSFORM(Image.fromarray(masked_np)).unsqueeze(0).to(device)
+        conf_masked = float(torch.softmax(model(t_masked), dim=1)[0, target_class_idx].item())
+
+    return {
+        "conf_original": round(conf_orig, 4),
+        "conf_after_deletion": round(conf_masked, 4),
+        "faithfulness_drop": round(max(0.0, conf_orig - conf_masked), 4),
+    }
+
+
+def load_autoencoder_ood(ae_path: Path, cfg_path: Path, device: torch.device):
+    """Load trained Convolutional Autoencoder and OOD threshold config."""
+    from train_autoencoder import GestureAutoencoder
+
+    cfg = json.loads(cfg_path.read_text(encoding="utf-8"))
+    ae = GestureAutoencoder(latent_dim=32).to(device)
+    ae.load_state_dict(torch.load(ae_path, map_location=device, weights_only=True))
+    ae.eval()
+    return ae, cfg
+
+
+def check_ood_gesture(ae: nn.Module, cfg: dict, pil_img: Image.Image, device: torch.device) -> tuple[bool, float, float]:
+    """Return (is_ood, recon_mse, ood_threshold) for an input image."""
+    size = int(cfg["ae_size"])
+    tf = transforms.Compose([transforms.Resize((size, size)), transforms.ToTensor()])
+    t = tf(pil_img.convert("RGB")).unsqueeze(0).to(device)
+    with torch.no_grad():
+        recon = ae(t)
+        mse = float(((recon - t) ** 2).mean().item())
+    threshold = float(cfg["ood_threshold"])
+    return mse > threshold, mse, threshold

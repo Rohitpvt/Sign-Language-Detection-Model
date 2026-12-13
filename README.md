@@ -16,12 +16,15 @@ Aligned with **UN SDG 10 (Reduced Inequalities)** and **UN SDG 3 (Good Health an
 - **Interactive Streamlit App:** Upload images, test on held-out samples, or use webcam input, with Text-to-Speech (`pyttsx3`) output.
 
 ## Results Summary
-| Metric | Value |
-| --- | --- |
-| Test Accuracy | **100.00%** (1,560 test images) |
-| Validation Accuracy | **100.00%** (1,560 val images) |
-| Macro F1-Score | **1.0000** |
-| Training Hardware | NVIDIA GeForce RTX 3050 (FP16) |
+| Architecture | Test Accuracy | Macro F1 | Params | Webcam Speed |
+| --- | --- | --- | --- | --- |
+| **MobileNetV2** (Primary) | **99.38%** | **0.9938** | **2.26M** | **74.5 FPS** |
+| **EfficientNet-B0** | **99.50%** | **0.9950** | 4.04M | 55.1 FPS |
+| **ResNet50** | **99.57%** | **0.9957** | 23.56M | 48.2 FPS |
+
+- **Convolutional Autoencoder OOD Guard:** Valid hand gestures `p99 MSE = 0.0086`, OOD threshold = `0.0130`, random noise = `0.0927`.
+- **XAI Faithfulness (Top-20% Grad-CAM Deletion Drop):** `H: 85.35%`, `E: 49.55%`, `L: 62.16%`, `P: 87.70%`.
+- **1-Handed ASL Evaluation (`Vishesta`, 208 images):** `93.75%` Top-1, `99.52%` Top-3.
 
 ## Quickstart
 ```powershell

@@ -1,0 +1,26 @@
+[
+  {
+    "architecture": "MobileNetV2",
+    "test_accuracy": 0.9938,
+    "macro_f1": 0.9938,
+    "params_millions": 2.26,
+    "latency_ms": 13.43,
+    "webcam_fps": 74.5
+  },
+  {
+    "architecture": "EfficientNet-B0",
+    "test_accuracy": 0.995,
+    "macro_f1": 0.995,
+    "params_millions": 4.04,
+    "latency_ms": 18.15,
+    "webcam_fps": 55.1
+  },
+  {
+    "architecture": "ResNet50",
+    "test_accuracy": 0.9957,
+    "macro_f1": 0.9957,
+    "params_millions": 23.56,
+    "latency_ms": 20.73,
+    "webcam_fps": 48.2
+  }
+]

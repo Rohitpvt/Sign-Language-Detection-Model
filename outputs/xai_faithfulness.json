@@ -1,0 +1,22 @@
+{
+  "H": {
+    "conf_original": 0.8742,
+    "conf_after_deletion": 0.0206,
+    "faithfulness_drop": 0.8535
+  },
+  "E": {
+    "conf_original": 0.8193,
+    "conf_after_deletion": 0.3239,
+    "faithfulness_drop": 0.4955
+  },
+  "L": {
+    "conf_original": 0.9146,
+    "conf_after_deletion": 0.2929,
+    "faithfulness_drop": 0.6216
+  },
+  "P": {
+    "conf_original": 0.9524,
+    "conf_after_deletion": 0.0754,
+    "faithfulness_drop": 0.877
+  }
+}
