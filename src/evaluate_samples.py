@@ -11,7 +11,7 @@ from torchvision import transforms
 from xai_utils import load_isl_model, predict_pil
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
-TEST_DIR = PROJECT_ROOT / "data" / "isl_dataset" / "test"
+TEST_DIR = PROJECT_ROOT / "data" / "unified_dataset" / "test"
 MODEL_PATH = PROJECT_ROOT / "models" / "mobilenetv2_isl.pth"
 CLASS_NAMES_PATH = PROJECT_ROOT / "models" / "class_names.json"
 

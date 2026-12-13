@@ -24,7 +24,7 @@ from xai_utils import (
 
 MODEL_PATH = PROJECT_ROOT / "models" / "mobilenetv2_isl.pth"
 CLASS_NAMES_PATH = PROJECT_ROOT / "models" / "class_names.json"
-TEST_DIR = PROJECT_ROOT / "data" / "isl_dataset" / "test"
+TEST_DIR = PROJECT_ROOT / "data" / "unified_dataset" / "test"
 OUTPUT_DIR = PROJECT_ROOT / "outputs"
 
 EMERGENCY_KEYWORDS = {

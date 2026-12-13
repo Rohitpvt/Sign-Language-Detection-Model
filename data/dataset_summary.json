@@ -29,9 +29,10 @@
     "Z"
   ],
   "splits": {
-    "train": 12480,
-    "val": 1560,
-    "test": 1560
+    "train": 16380,
+    "val": 1586,
+    "test": 1612
   },
-  "total_images": 15600
+  "total_images": 19578,
+  "includes_asl": true
 }

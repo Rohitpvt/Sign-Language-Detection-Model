@@ -5,6 +5,7 @@ __pycache__/
 *.pyd
 data/raw_isl/
 data/isl_dataset/
+data/unified_dataset/
 data/external_isl/
 data/external_isl_2/
 .streamlit/

@@ -15,7 +15,7 @@ from torchvision import datasets, models, transforms
 from tqdm import tqdm
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
-DATA_DIR = PROJECT_ROOT / "data" / "isl_dataset"
+DATA_DIR = PROJECT_ROOT / "data" / "unified_dataset"
 MODEL_DIR = PROJECT_ROOT / "models"
 OUTPUT_DIR = PROJECT_ROOT / "outputs"
 
