@@ -4,10 +4,12 @@ import base64
 import io
 import json
 import sys
+import time
 from pathlib import Path
 
+import cv2
 from fastapi import FastAPI, File, Form, UploadFile
-from fastapi.responses import FileResponse, JSONResponse
+from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from PIL import Image
 import numpy as np
@@ -176,3 +178,106 @@ async def api_emergency(
     ctx = contextualize_emergency_message(message, api_key=api_key or None)
     attn = compute_sequence_attention(message)
     return {"context": ctx, "attention": [{"char": ch, "weight": w} for ch, w in attn]}
+
+
+SERVER_LIVE_STATE = {
+    "running": False,
+    "pred_label": "--",
+    "confidence": 0.0,
+    "top3": [],
+    "is_ood": False,
+    "mse": 0.0,
+    "threshold": 0.0,
+    "fuzzy_score": 0.0,
+    "fuzzy_decision": "REJECT",
+    "error": None,
+}
+_LAST_ROI_PIL = None
+
+
+@app.get("/api/live_state")
+def get_live_state():
+    return SERVER_LIVE_STATE
+
+
+@app.post("/api/video_stop")
+def stop_video_feed():
+    SERVER_LIVE_STATE["running"] = False
+    return {"stopped": True}
+
+
+@app.get("/api/video_feed")
+def video_feed(cam_index: int = 0, enable_ood: bool = True, with_gradcam: bool = False):
+    """Server-side OpenCV MJPEG stream fallback when browser getUserMedia is unavailable."""
+    SERVER_LIVE_STATE["running"] = True
+    SERVER_LIVE_STATE["error"] = None
+
+    def generate():
+        global _LAST_ROI_PIL
+        cap = cv2.VideoCapture(cam_index, cv2.CAP_DSHOW)
+        if not cap.isOpened():
+            cap = cv2.VideoCapture(cam_index)
+        if not cap.isOpened():
+            SERVER_LIVE_STATE["error"] = f"Cannot open camera index {cam_index}"
+            SERVER_LIVE_STATE["running"] = False
+            return
+
+        streak_label = None
+        streak_count = 0
+        try:
+            while SERVER_LIVE_STATE["running"]:
+                ok, frame = cap.read()
+                if not ok:
+                    break
+                frame = cv2.flip(frame, 1)
+                h, w, _ = frame.shape
+                box_size = int(min(h, w) * 0.62)
+                x1, y1 = (w - box_size) // 2, (h - box_size) // 2
+                x2, y2 = x1 + box_size, y1 + box_size
+
+                crop_rgb = cv2.cvtColor(frame[y1:y2, x1:x2], cv2.COLOR_BGR2RGB)
+                crop_pil = Image.fromarray(crop_rgb)
+                _LAST_ROI_PIL = crop_pil
+
+                is_ood, mse, thresh = (False, 0.0, 0.0)
+                if enable_ood and AE_MODEL is not None:
+                    is_ood, mse, thresh = check_ood_gesture(AE_MODEL, AE_CFG, crop_pil, DEVICE)
+
+                pred_label, conf, probs, pred_idx = predict_pil(MODEL, crop_pil, CLASS_NAMES, DEVICE)
+                top3_idx = np.argsort(probs)[::-1][:3]
+                top3 = [{"label": CLASS_NAMES[i], "prob": round(float(probs[i]), 4)} for i in top3_idx]
+
+                if is_ood:
+                    streak_count = 0
+                    fuzzy_score, fuzzy_decision = 0.0, "REJECT"
+                    box_color = (0, 0, 255)
+                else:
+                    streak_count = streak_count + 1 if pred_label == streak_label else 1
+                    streak_label = pred_label
+                    fuzzy_score, fuzzy_decision = evaluate_fuzzy_gate(conf, min(1.0, streak_count / 8.0))
+                    box_color = (34, 197, 94) if fuzzy_decision == "AUTO_APPEND" else (255, 165, 0)
+
+                if with_gradcam and not is_ood:
+                    gcam_rgb, _ = compute_gradcam(MODEL, crop_pil, pred_idx, DEVICE)
+                    frame[y1:y2, x1:x2] = cv2.cvtColor(cv2.resize(gcam_rgb, (x2 - x1, y2 - y1)), cv2.COLOR_RGB2BGR)
+
+                cv2.rectangle(frame, (x1, y1), (x2, y2), box_color, 2)
+                SERVER_LIVE_STATE.update({
+                    "pred_label": pred_label,
+                    "confidence": round(conf, 4),
+                    "top3": top3,
+                    "is_ood": is_ood,
+                    "mse": round(mse, 6),
+                    "threshold": round(thresh, 6),
+                    "fuzzy_score": round(fuzzy_score, 4),
+                    "fuzzy_decision": fuzzy_decision,
+                })
+
+                _, jpg = cv2.imencode(".jpg", frame, [cv2.IMWRITE_JPEG_QUALITY, 80])
+                yield (b"--frame\r\nContent-Type: image/jpeg\r\n\r\n" + jpg.tobytes() + b"\r\n")
+                time.sleep(0.03)
+        finally:
+            cap.release()
+            SERVER_LIVE_STATE["running"] = False
+
+    return StreamingResponse(generate(), media_type="multipart/x-mixed-replace; boundary=frame")

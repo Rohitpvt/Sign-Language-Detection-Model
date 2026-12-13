@@ -257,14 +257,17 @@
           </div>
 
           <!-- Webcam Controls -->
-          <div id="panel-webcam" class="hidden flex flex-wrap gap-3 items-center justify-between">
-            <button onclick="toggleWebcam()" id="btn-webcam-toggle" class="px-4 py-2 bg-[#E8EDF2] text-[#040404] font-bold text-[0.6875rem] font-mono-custom uppercase tracking-[0.16em]">Start Live Camera</button>
-            <label class="flex items-center gap-2 text-[0.625rem] font-mono-custom text-[#8A8F96] uppercase">
-              <input id="toggle-live-gcam" type="checkbox" class="accent-[#E8EDF2]" /> Live Grad-CAM
-            </label>
-            <label class="flex items-center gap-2 text-[0.625rem] font-mono-custom text-[#8A8F96] uppercase">
-              <input id="toggle-fuzzy-append" type="checkbox" checked class="accent-[#E8EDF2]" /> Fuzzy Auto-Append
-            </label>
+          <div id="panel-webcam" class="hidden flex flex-col gap-2">
+            <div class="flex flex-wrap gap-3 items-center justify-between">
+              <button onclick="toggleWebcam()" id="btn-webcam-toggle" class="px-4 py-2 bg-[#E8EDF2] text-[#040404] font-bold text-[0.6875rem] font-mono-custom uppercase tracking-[0.16em]">Start Live Camera</button>
+              <label class="flex items-center gap-2 text-[0.625rem] font-mono-custom text-[#8A8F96] uppercase">
+                <input id="toggle-live-gcam" type="checkbox" class="accent-[#E8EDF2]" /> Live Grad-CAM
+              </label>
+              <label class="flex items-center gap-2 text-[0.625rem] font-mono-custom text-[#8A8F96] uppercase">
+                <input id="toggle-fuzzy-append" type="checkbox" checked class="accent-[#E8EDF2]" /> Fuzzy Auto-Append
+              </label>
+            </div>
+            <div id="webcam-status" class="text-[0.625rem] font-mono-custom text-[#8A8F96] uppercase tracking-[0.12em]">Idle — click Start Live Camera</div>
           </div>
 
           <!-- Visual Display Box -->
@@ -273,7 +276,9 @@
             <img id="preview-img" src="" alt="Sign Input" class="w-full h-full object-contain" />
             <video id="webcam-video" autoplay playsinline muted class="hidden w-full h-full object-cover scale-x-[-1]"></video>
             <canvas id="webcam-canvas" class="hidden"></canvas>
-            <div id="roi-box" class="hidden absolute border-2 border-[#22C55E] w-[62%] h-[62%] pointer-events-none"></div>
+            <div id="roi-box" class="hidden absolute border-2 border-[#22C55E] w-[62%] h-[62%] pointer-events-none overflow-hidden">
+              <img id="webcam-gcam-overlay" src="" alt="" class="hidden w-full h-full object-cover opacity-80" />
+            </div>
           </div>
 
           <button onclick="runFullXAI()" class="w-full py-3 bg-[#E8EDF2] text-[#040404] font-bold text-[0.6875rem] font-mono-custom uppercase tracking-[0.2em] notch-clip hover:bg-white transition-colors">
@@ -670,26 +675,87 @@
       document.getElementById('faith-val').textContent = (data.faithfulness.faithfulness_drop * 100).toFixed(2) + '%';
     }
 
+    let serverCamActive = false;
+
     async function toggleWebcam() {
-      if (webcamStream) {
-        stopWebcam();
+      if (webcamStream || serverCamActive) {
+        await stopWebcam();
         return;
       }
-      try {
-        webcamStream = await navigator.mediaDevices.getUserMedia({ video: true });
-        const video = document.getElementById('webcam-video');
-        video.srcObject = webcamStream;
-        document.getElementById('btn-webcam-toggle').textContent = 'Stop Live Camera';
-        webcamTimer = setInterval(processWebcamFrame, 260);
-      } catch (err) {
-        alert('Webcam access denied or unavailable: ' + err.message);
+      const statusEl = document.getElementById('webcam-status');
+      const video = document.getElementById('webcam-video');
+      const preview = document.getElementById('preview-img');
+      const roi = document.getElementById('roi-box');
+
+      if (navigator.mediaDevices && navigator.mediaDevices.getUserMedia) {
+        try {
+          statusEl.textContent = 'Requesting browser webcam...';
+          webcamStream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'user' }, audio: false });
+          video.srcObject = webcamStream;
+          await video.play();
+          preview.classList.add('hidden');
+          video.classList.remove('hidden');
+          roi.classList.remove('hidden');
+          document.getElementById('btn-webcam-toggle').textContent = 'Stop Live Camera';
+          statusEl.textContent = 'LIVE // Browser Webcam Active';
+          webcamTimer = setInterval(processWebcamFrame, 260);
+          return;
+        } catch (err) {
+          statusEl.textContent = `Browser cam blocked (${err.name}). Switching to Server OpenCV Feed...`;
+        }
+      } else {
+        statusEl.textContent = 'Browser MediaDevices unavailable. Switching to Server OpenCV Feed...';
       }
+
+      // Automatic Server-Side OpenCV MJPEG fallback
+      serverCamActive = true;
+      const ood = document.getElementById('toggle-ood').checked;
+      const gcam = document.getElementById('toggle-live-gcam').checked;
+      video.classList.add('hidden');
+      roi.classList.add('hidden');
+      preview.classList.remove('hidden');
+      preview.src = `/api/video_feed?cam_index=0&enable_ood=${ood}&with_gradcam=${gcam}&t=${Date.now()}`;
+      document.getElementById('btn-webcam-toggle').textContent = 'Stop Live Camera';
+      statusEl.textContent = 'LIVE // Server OpenCV Feed Active';
+      webcamTimer = setInterval(pollServerLiveState, 260);
     }
 
-    function stopWebcam() {
+    async function stopWebcam() {
       if (webcamTimer) { clearInterval(webcamTimer); webcamTimer = null; }
       if (webcamStream) { webcamStream.getTracks().forEach(t => t.stop()); webcamStream = null; }
+      if (serverCamActive) {
+        serverCamActive = false;
+        document.getElementById('preview-img').src = '';
+        await fetch('/api/video_stop', { method: 'POST' }).catch(() => {});
+      }
+      document.getElementById('webcam-gcam-overlay').classList.add('hidden');
       document.getElementById('btn-webcam-toggle').textContent = 'Start Live Camera';
+      const statusEl = document.getElementById('webcam-status');
+      if (statusEl) statusEl.textContent = 'Idle — click Start Live Camera';
+    }
+
+    async function pollServerLiveState() {
+      if (!serverCamActive) return;
+      const res = await fetch('/api/live_state');
+      const data = await res.json();
+      if (data.error) {
+        document.getElementById('webcam-status').textContent = 'Camera error: ' + data.error;
+        await stopWebcam();
+        return;
+      }
+      if (!data.top3 || !data.top3.length) return;
+      renderPrediction(data);
+      if (
+        document.getElementById('toggle-fuzzy-append').checked &&
+        !data.is_ood &&
+        data.fuzzy_decision === 'AUTO_APPEND' &&
+        Date.now() - lastAppendMs > 1600
+      ) {
+        lastAppendMs = Date.now();
+        const buf = document.getElementById('msg-buffer');
+        buf.value += data.pred_label;
+        await updateEmergencyState();
+      }
     }
 
     function captureWebcamBlob() {
@@ -726,6 +792,14 @@
         else { streakLabel = data.pred_label; streakCount = 1; }
       } else {
         streakCount = 0;
+      }
+
+      const gcamEl = document.getElementById('webcam-gcam-overlay');
+      if (data.gradcam_b64 && document.getElementById('toggle-live-gcam').checked) {
+        gcamEl.src = data.gradcam_b64;
+        gcamEl.classList.remove('hidden');
+      } else {
+        gcamEl.classList.add('hidden');
       }
 
       renderPrediction(data);
