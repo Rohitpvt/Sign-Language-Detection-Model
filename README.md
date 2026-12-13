@@ -38,7 +38,10 @@ python src/prepare_dataset.py
 python src/train.py
 python src/generate_xai_snapshots.py
 
-# 3. Launch the Streamlit application
+# 3. Launch the Meridyn Precision Web UI (Recommended)
+uvicorn server:app --host 127.0.0.1 --port 8000
+
+# Or launch the Streamlit UI
 streamlit run app.py
 ```
 

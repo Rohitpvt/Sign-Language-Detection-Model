@@ -37,9 +37,29 @@ TEST_DIR = PROJECT_ROOT / "data" / "unified_dataset" / "test"
 OUTPUT_DIR = PROJECT_ROOT / "outputs"
 
 st.set_page_config(
-    page_title="Explainable Sign Language Emergency System",
+    page_title="SIGN // MERIDYN — Explainable Sign Language System",
     page_icon="🤟",
     layout="wide",
+)
+
+st.markdown(
+    """
+    <style>
+    @import url('https://fonts.googleapis.com/css2?family=Doto:wght@600;700&family=Space+Grotesk:wght@400;500;700&family=Space+Mono:wght@400;700&display=swap');
+    html, body, [class*="css"] {
+        background-color: #040404 !important;
+        color: #E8EDF2 !important;
+        font-family: 'Space Grotesk', sans-serif !important;
+    }
+    .stApp { background-color: #040404; background-image: linear-gradient(rgba(232,237,242,0.03) 1px, transparent 1px), linear-gradient(90deg, rgba(232,237,242,0.03) 1px, transparent 1px); background-size: 3rem 3rem; }
+    [data-testid="stSidebar"] { background-color: #080808 !important; border-right: 1px solid rgba(232,237,242,0.08); }
+    [data-testid="stMetric"] { background-color: #080808; border: 1px solid rgba(232,237,242,0.1); padding: 1rem; border-radius: 2px; }
+    [data-testid="stMetricValue"] { font-family: 'Doto', monospace !important; color: #E8EDF2 !important; }
+    .stButton > button { border-radius: 2px !important; font-family: 'Space Mono', monospace !important; text-transform: uppercase; letter-spacing: 0.12em; border: 1px solid rgba(232,237,242,0.2); background-color: #080808; color: #E8EDF2; }
+    .stButton > button:hover { border-color: #E8EDF2; background-color: #E8EDF2; color: #040404; }
+    </style>
+    """,
+    unsafe_allow_html=True,
 )
 
 

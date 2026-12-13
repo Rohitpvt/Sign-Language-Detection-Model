@@ -1,0 +1,801 @@
+<!DOCTYPE html>
+<html lang="en" class="scroll-smooth bg-[#040404]">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>SIGN // MERIDYN — Explainable Sign Language & Emergency AI</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Doto:wght@500;700&family=Space+Grotesk:wght@400;500;600;700&family=Space+Mono:wght@400;700&display=swap" rel="stylesheet" />
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://code.iconify.design/iconify-icon/1.0.7/iconify-icon.min.js"></script>
+  <style>
+    body { font-family: 'Space Grotesk', sans-serif; color: #E8EDF2; overflow-x: hidden; background: #040404; }
+    .font-mono-custom { font-family: 'Space Mono', monospace; }
+    .font-doto { font-family: 'Doto', monospace; }
+    ::selection { background: rgba(232, 237, 242, 0.9); color: #040404; }
+    ::-webkit-scrollbar { width: 4px; height: 4px; background: #040404; }
+    ::-webkit-scrollbar-thumb { background: rgba(232, 237, 242, 0.2); }
+
+    .grain-overlay {
+      background: url('data:image/svg+xml;utf8,%3Csvg viewBox="0 0 200 200" xmlns="http://www.w3.org/2000/svg"%3E%3Cfilter id="noiseFilter"%3E%3CfeTurbulence type="fractalNoise" baseFrequency="0.9" numOctaves="2" stitchTiles="stitch"/%3E%3C/filter%3E%3Crect width="100%25" height="100%25" filter="url(%23noiseFilter)"/%3E%3C/svg%3E');
+      mix-blend-mode: multiply;
+      opacity: 0.045;
+    }
+    .bg-grid-pattern {
+      background-image: linear-gradient(rgba(232, 237, 242, 0.03) 1px, transparent 1px),
+                        linear-gradient(90deg, rgba(232, 237, 242, 0.03) 1px, transparent 1px);
+      background-size: 3rem 3rem;
+    }
+    .bg-dot-pattern {
+      background-image: radial-gradient(rgba(232, 237, 242, 0.15) 1px, transparent 1px);
+      background-size: 1rem 1rem;
+    }
+
+    .tech-border { position: relative; border: 1px solid rgba(232, 237, 242, 0.08); transition: border-color 0.4s ease; }
+    .tech-border::before, .tech-border::after {
+      content: ''; position: absolute; width: 0.5rem; height: 0.5rem;
+      border: 1px solid transparent; transition: all 0.4s ease; pointer-events: none;
+    }
+    .tech-border::before { top: -1px; left: -1px; border-top-color: rgba(232,237,242,0.35); border-left-color: rgba(232,237,242,0.35); }
+    .tech-border::after { bottom: -1px; right: -1px; border-bottom-color: rgba(232,237,242,0.35); border-right-color: rgba(232,237,242,0.35); }
+    .tech-border:hover { border-color: rgba(232, 237, 242, 0.2); }
+    .tech-border:hover::before, .tech-border:hover::after { width: 1rem; height: 1rem; border-color: #E8EDF2; }
+
+    .crosshair { position: absolute; width: 1rem; height: 1rem; pointer-events: none; z-index: 10; }
+    .crosshair::before { content: ''; position: absolute; top: 50%; left: 0; width: 100%; height: 1px; background: rgba(232,237,242,0.4); transform: translateY(-50%); }
+    .crosshair::after { content: ''; position: absolute; left: 50%; top: 0; height: 100%; width: 1px; background: rgba(232,237,242,0.4); transform: translateX(-50%); }
+
+    .text-fluid-giant { font-size: clamp(3.5rem, 9.5vw, 9.5rem); line-height: 0.86; letter-spacing: -0.055em; font-weight: 700; }
+    .text-fluid-h2 { font-size: clamp(2.25rem, 4.5vw, 4.5rem); line-height: 0.95; letter-spacing: -0.04em; font-weight: 500; }
+    .notch-clip { clip-path: polygon(0 0, calc(100% - 0.75rem) 0, 100% 0.75rem, 100% 100%, 0.75rem 100%, 0 calc(100% - 0.75rem)); }
+
+    @keyframes pulse-ring { 0% { transform: scale(1); opacity: 0.9; } 100% { transform: scale(2.1); opacity: 0; } }
+    .animate-status-pulse { animation: pulse-ring 2s infinite cubic-bezier(0.2, 0, 0.2, 1); }
+
+    @keyframes marquee { 0% { transform: translateX(0); } 100% { transform: translateX(-50%); } }
+    .animate-marquee { animation: marquee 38s linear infinite; }
+
+    @keyframes scan { 0% { top: 0; opacity: 0; } 10% { opacity: 1; } 90% { opacity: 1; } 100% { top: 100%; opacity: 0; } }
+    .scanner-line {
+      position: absolute; width: 100%; height: 2px;
+      background: linear-gradient(90deg, transparent, rgba(232,237,242,0.75), transparent);
+      box-shadow: 0 0 10px rgba(232,237,242,0.45);
+      animation: scan 4s linear infinite; z-index: 20; pointer-events: none;
+    }
+
+    .acc-row .acc-content { max-height: 0; overflow: hidden; opacity: 0; transition: all 0.6s cubic-bezier(0.87, 0, 0.13, 1); }
+    .acc-row.active-row .acc-content { max-height: 30rem; opacity: 1; margin-top: 1.5rem; }
+    .acc-row.active-row .acc-icon { transform: rotate(45deg); }
+  </style>
+</head>
+<body class="bg-[#040404] text-[#E8EDF2] antialiased min-h-screen relative">
+  <div class="grain-overlay fixed inset-0 z-[999] pointer-events-none"></div>
+  <div class="bg-grid-pattern fixed inset-0 z-[0] pointer-events-none"></div>
+  <div id="scroll-progress" class="fixed top-0 left-0 h-[2px] bg-[#E8EDF2] z-[100] w-0"></div>
+
+  <!-- HUD Corner Telemetry -->
+  <div class="fixed top-[1.5rem] right-[1.5rem] z-40 text-right hidden xl:block mix-blend-difference pointer-events-none">
+    <div class="flex items-center justify-end gap-3 mb-1">
+      <div class="w-1.5 h-1.5 bg-[#22C55E] rounded-full animate-pulse"></div>
+      <div class="text-[0.625rem] font-mono-custom text-white uppercase tracking-[0.2em] font-bold">SYS_ONLINE</div>
+    </div>
+    <div id="clock-utc" class="text-[0.5625rem] font-mono-custom text-[#8A8F96] uppercase tracking-[0.18em]">--:--:-- UTC</div>
+  </div>
+
+  <div class="fixed bottom-[1.5rem] left-[1.5rem] z-40 hidden xl:flex flex-col gap-1 mix-blend-difference pointer-events-none">
+    <div class="text-[0.5625rem] font-mono-custom text-[#8A8F96] uppercase tracking-[0.2em]">SDG 10 // REDUCED INEQUALITIES</div>
+    <div class="text-[0.5625rem] font-mono-custom text-[#8A8F96] uppercase tracking-[0.2em]">SDG 03 // HEALTH &amp; WELL-BEING</div>
+    <div class="w-8 h-[1px] bg-white/20 my-1"></div>
+    <div class="text-[0.5625rem] font-mono-custom text-white uppercase tracking-[0.2em]">ISL + ASL // XAI SYSTEM</div>
+  </div>
+
+  <!-- Floating HUD Navigation -->
+  <nav class="fixed top-[1.25rem] left-1/2 -translate-x-1/2 w-[calc(100%-2rem)] max-w-[90rem] z-50 flex justify-between items-center h-[4rem] px-[1.5rem] bg-[rgba(4,4,4,0.72)] backdrop-blur-xl tech-border">
+    <a href="#" class="flex items-center gap-[0.875rem] group cursor-pointer z-10">
+      <div class="relative w-[2rem] h-[2rem] flex items-center justify-center">
+        <svg viewBox="0 0 40 40" fill="none" stroke="currentColor" class="w-full h-full text-[#E8EDF2]">
+          <polygon points="20 2 38 20 20 38 2 20" stroke-width="1.5" class="origin-center group-hover:rotate-90 transition-transform duration-700"></polygon>
+          <circle cx="20" cy="20" r="4" fill="currentColor"></circle>
+        </svg>
+      </div>
+      <span class="font-bold text-[1rem] tracking-[-0.04em] uppercase">SIGN // MERIDYN</span>
+    </a>
+
+    <div class="hidden lg:flex items-center gap-[3rem] h-full">
+      <a href="#console" class="text-[0.6875rem] font-mono-custom text-[#8A8F96] hover:text-[#E8EDF2] uppercase tracking-[0.2em] transition-colors">Live Console</a>
+      <a href="#xai-lab" class="text-[0.6875rem] font-mono-custom text-[#8A8F96] hover:text-[#E8EDF2] uppercase tracking-[0.2em] transition-colors">XAI Lab</a>
+      <a href="#benchmarks" class="text-[0.6875rem] font-mono-custom text-[#8A8F96] hover:text-[#E8EDF2] uppercase tracking-[0.2em] transition-colors">Benchmarks</a>
+      <a href="#architecture" class="text-[0.6875rem] font-mono-custom text-[#8A8F96] hover:text-[#E8EDF2] uppercase tracking-[0.2em] transition-colors">Architecture</a>
+    </div>
+
+    <div class="flex items-center gap-[1.25rem] z-10">
+      <div class="hidden xl:flex flex-col text-right mr-2">
+        <span class="text-[0.5625rem] font-mono-custom text-[#5A5E63] uppercase tracking-[0.18em]">Model State</span>
+        <span id="nav-device" class="text-[0.6875rem] font-mono-custom text-[#22C55E] uppercase tracking-[0.18em]">CUDA // READY</span>
+      </div>
+      <a href="#console" class="flex items-center justify-center h-[2.5rem] px-[1.25rem] bg-[#E8EDF2] text-[#040404] font-bold text-[0.6875rem] font-mono-custom uppercase tracking-[0.18em] notch-clip hover:bg-white transition-colors">
+        Launch Console
+      </a>
+    </div>
+  </nav>
+
+  <!-- S.01 HERO -->
+  <section class="relative min-h-[92svh] pt-[9.5rem] pb-[4rem] px-[1.5rem] md:px-[3rem] lg:px-[5rem] flex flex-col justify-end z-10 overflow-hidden bg-[#040404]" id="hero">
+    <div class="absolute inset-0 z-0 flex justify-center items-center opacity-20 pointer-events-none">
+      <div class="w-[120vw] h-[120vh] bg-dot-pattern"></div>
+    </div>
+    <div class="crosshair top-[12%] left-[4%] hidden lg:block"></div>
+    <div class="crosshair top-[12%] right-[4%] hidden lg:block"></div>
+    <div class="crosshair bottom-[8%] left-[4%] hidden lg:block"></div>
+    <div class="crosshair bottom-[8%] right-[4%] hidden lg:block"></div>
+
+    <div class="relative z-10 w-full max-w-[90rem] mx-auto grid grid-cols-1 lg:grid-cols-12 gap-[3rem] items-end">
+      <div class="lg:col-span-8 flex flex-col">
+        <div class="mb-[1.5rem] flex items-center gap-3">
+          <span class="w-8 h-[1px] bg-[#E8EDF2]"></span>
+          <span class="text-[0.6875rem] font-mono-custom text-[#E8EDF2] uppercase tracking-[0.25em] font-bold">
+            Explainable Sign Language &amp; Emergency Alert AI
+          </span>
+        </div>
+        <h1 class="text-fluid-giant text-[#E8EDF2] uppercase mb-[2rem]">
+          <span class="block">Explainable</span>
+          <span class="block text-transparent bg-clip-text bg-gradient-to-r from-[#E8EDF2] via-[#E8EDF2] to-[#5A5E63]">Precision.</span>
+        </h1>
+        <div class="flex flex-col sm:flex-row gap-6 items-start sm:items-center">
+          <p class="text-[1.0625rem] lg:text-[1.1875rem] leading-[1.6] text-[#8A8F96] max-w-[36rem]">
+            Dual-convention <strong class="text-[#E8EDF2]">2-Handed ISL + 1-Handed ASL</strong> recognition powered by MobileNetV2, Autoencoder OOD rejection, Mamdani Fuzzy gating, and Grad-CAM / LIME / SHAP verification.
+          </p>
+          <a href="#console" class="group flex items-center justify-center w-[3.75rem] h-[3.75rem] rounded-full border border-white/20 hover:bg-[#E8EDF2] transition-colors shrink-0">
+            <iconify-icon icon="solar:arrow-down-linear" class="text-2xl text-[#E8EDF2] group-hover:text-[#040404]"></iconify-icon>
+          </a>
+        </div>
+      </div>
+
+      <!-- Right: Bento Live Data Panel -->
+      <div class="lg:col-span-4 grid grid-cols-2 gap-4 w-full">
+        <div class="col-span-2 tech-border bg-[#080808]/90 p-[1.5rem] flex flex-col justify-between h-[9.5rem]">
+          <div class="flex justify-between items-start">
+            <span class="text-[0.625rem] font-mono-custom text-[#5A5E63] uppercase tracking-[0.2em]">Unified Test Accuracy</span>
+            <span class="relative flex h-2 w-2">
+              <span class="animate-status-pulse absolute inline-flex h-full w-full rounded-full bg-[#22C55E]"></span>
+              <span class="relative inline-flex rounded-full h-2 w-2 bg-[#22C55E]"></span>
+            </span>
+          </div>
+          <div>
+            <div id="hero-acc" class="text-[3rem] font-doto font-bold text-[#E8EDF2] leading-none mb-1">99.38%</div>
+            <div class="text-[0.6875rem] font-mono-custom text-[#8A8F96] uppercase tracking-[0.12em]">1,602 / 1,612 Held-Out ISL+ASL</div>
+          </div>
+        </div>
+        <div class="col-span-1 tech-border bg-[#080808]/90 p-[1.5rem] flex flex-col justify-between h-[9rem]">
+          <span class="text-[0.5625rem] font-mono-custom text-[#5A5E63] uppercase tracking-[0.2em]">Throughput</span>
+          <div>
+            <div id="hero-fps" class="text-[2rem] font-doto font-bold text-[#E8EDF2] leading-none mb-1">74.5</div>
+            <div class="text-[0.5625rem] font-mono-custom text-[#8A8F96] uppercase tracking-[0.1em]">Webcam FPS</div>
+          </div>
+        </div>
+        <div class="col-span-1 tech-border bg-[#080808]/90 p-[1.5rem] flex flex-col justify-between h-[9rem]">
+          <span class="text-[0.5625rem] font-mono-custom text-[#5A5E63] uppercase tracking-[0.2em]">Vocabulary</span>
+          <div>
+            <div class="text-[2rem] font-doto font-bold text-[#E8EDF2] leading-none mb-1">26</div>
+            <div class="text-[0.5625rem] font-mono-custom text-[#8A8F96] uppercase tracking-[0.1em]">A–Z Signs</div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- S.02 DUAL MARQUEE -->
+  <section class="bg-[#040404] py-[1.75rem] border-y border-white/10 overflow-hidden relative">
+    <div class="flex whitespace-nowrap animate-marquee w-max mb-3">
+      <div class="flex items-center gap-[2rem] px-[1rem]">
+        <span class="text-[0.8125rem] font-mono-custom text-[#8A8F96] uppercase tracking-[0.2em] font-bold">SDG 10 Reduced Inequalities</span><span class="text-[#5A5E63]">✦</span>
+        <span class="text-[0.8125rem] font-mono-custom text-[#8A8F96] uppercase tracking-[0.2em] font-bold">SDG 03 Good Health &amp; Well-Being</span><span class="text-[#5A5E63]">✦</span>
+        <span class="text-[0.8125rem] font-mono-custom text-[#8A8F96] uppercase tracking-[0.2em] font-bold">2-Handed ISL + 1-Handed ASL</span><span class="text-[#5A5E63]">✦</span>
+        <span class="text-[0.8125rem] font-mono-custom text-[#8A8F96] uppercase tracking-[0.2em] font-bold">Human-in-the-Loop SOS</span><span class="text-[#5A5E63]">✦</span>
+        <span class="text-[0.8125rem] font-mono-custom text-[#8A8F96] uppercase tracking-[0.2em] font-bold">SDG 10 Reduced Inequalities</span><span class="text-[#5A5E63]">✦</span>
+        <span class="text-[0.8125rem] font-mono-custom text-[#8A8F96] uppercase tracking-[0.2em] font-bold">SDG 03 Good Health &amp; Well-Being</span><span class="text-[#5A5E63]">✦</span>
+        <span class="text-[0.8125rem] font-mono-custom text-[#8A8F96] uppercase tracking-[0.2em] font-bold">2-Handed ISL + 1-Handed ASL</span><span class="text-[#5A5E63]">✦</span>
+        <span class="text-[0.8125rem] font-mono-custom text-[#8A8F96] uppercase tracking-[0.2em] font-bold">Human-in-the-Loop SOS</span><span class="text-[#5A5E63]">✦</span>
+      </div>
+    </div>
+    <div class="flex whitespace-nowrap animate-marquee w-max [animation-direction:reverse]">
+      <div class="flex items-center gap-[2.5rem] px-[1rem]">
+        <span class="text-[0.625rem] font-mono-custom text-[#5A5E63] uppercase tracking-[0.28em]">MobileNetV2 Transfer Learning</span><span class="w-6 h-[1px] bg-[#5A5E63]/40"></span>
+        <span class="text-[0.625rem] font-mono-custom text-[#5A5E63] uppercase tracking-[0.28em]">Autoencoder OOD Guard</span><span class="w-6 h-[1px] bg-[#5A5E63]/40"></span>
+        <span class="text-[0.625rem] font-mono-custom text-[#5A5E63] uppercase tracking-[0.28em]">Mamdani Fuzzy Gate</span><span class="w-6 h-[1px] bg-[#5A5E63]/40"></span>
+        <span class="text-[0.625rem] font-mono-custom text-[#5A5E63] uppercase tracking-[0.28em]">Grad-CAM + LIME + SHAP</span><span class="w-6 h-[1px] bg-[#5A5E63]/40"></span>
+        <span class="text-[0.625rem] font-mono-custom text-[#5A5E63] uppercase tracking-[0.28em]">MobileNetV2 Transfer Learning</span><span class="w-6 h-[1px] bg-[#5A5E63]/40"></span>
+        <span class="text-[0.625rem] font-mono-custom text-[#5A5E63] uppercase tracking-[0.28em]">Autoencoder OOD Guard</span><span class="w-6 h-[1px] bg-[#5A5E63]/40"></span>
+        <span class="text-[0.625rem] font-mono-custom text-[#5A5E63] uppercase tracking-[0.28em]">Mamdani Fuzzy Gate</span><span class="w-6 h-[1px] bg-[#5A5E63]/40"></span>
+        <span class="text-[0.625rem] font-mono-custom text-[#5A5E63] uppercase tracking-[0.28em]">Grad-CAM + LIME + SHAP</span><span class="w-6 h-[1px] bg-[#5A5E63]/40"></span>
+      </div>
+    </div>
+  </section>
+
+  <!-- S.03 LIVE SIGN RECOGNITION & EMERGENCY CONSOLE -->
+  <section id="console" class="relative py-[6rem] px-[1.5rem] md:px-[3rem] lg:px-[5rem] z-10">
+    <div class="max-w-[90rem] mx-auto">
+      <div class="flex flex-col md:flex-row justify-between items-start md:items-end mb-[3rem] gap-6">
+        <div>
+          <div class="text-[0.625rem] font-mono-custom text-[#5A5E63] uppercase tracking-[0.25em] mb-2">01 // Real-Time Inference &amp; SOS Dispatch</div>
+          <h2 class="text-fluid-h2 text-[#E8EDF2] uppercase">Live Recognition Console</h2>
+        </div>
+        <div class="flex flex-wrap gap-2">
+          <button onclick="setMode('sample')" id="btn-mode-sample" class="mode-btn px-4 py-2 text-[0.6875rem] font-mono-custom uppercase tracking-[0.16em] bg-[#E8EDF2] text-[#040404] font-bold">Test Sample</button>
+          <button onclick="setMode('upload')" id="btn-mode-upload" class="mode-btn px-4 py-2 text-[0.6875rem] font-mono-custom uppercase tracking-[0.16em] tech-border text-[#8A8F96]">Upload Image</button>
+          <button onclick="setMode('webcam')" id="btn-mode-webcam" class="mode-btn px-4 py-2 text-[0.6875rem] font-mono-custom uppercase tracking-[0.16em] tech-border text-[#8A8F96]">Live Webcam</button>
+        </div>
+      </div>
+
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+        <!-- Left Input Viewport -->
+        <div class="lg:col-span-5 tech-border bg-[#080808] p-[1.75rem] flex flex-col gap-5">
+          <div class="flex justify-between items-center">
+            <span class="text-[0.625rem] font-mono-custom text-[#8A8F96] uppercase tracking-[0.2em]">Input Sensor Feed</span>
+            <label class="flex items-center gap-2 text-[0.625rem] font-mono-custom text-[#8A8F96] uppercase tracking-[0.15em] cursor-pointer">
+              <input id="toggle-ood" type="checkbox" checked class="accent-[#E8EDF2]" /> Autoencoder OOD Guard
+            </label>
+          </div>
+
+          <!-- Sample Controls -->
+          <div id="panel-sample" class="grid grid-cols-2 gap-3">
+            <div>
+              <label class="block text-[0.5625rem] font-mono-custom text-[#5A5E63] uppercase tracking-[0.18em] mb-1">Sign Class (A–Z)</label>
+              <select id="sample-letter" onchange="loadSamples()" class="w-full bg-[#040404] border border-white/15 px-3 py-2 text-[0.75rem] font-mono-custom text-[#E8EDF2]"></select>
+            </div>
+            <div>
+              <label class="block text-[0.5625rem] font-mono-custom text-[#5A5E63] uppercase tracking-[0.18em] mb-1">Test File</label>
+              <select id="sample-file" onchange="predictCurrentSample()" class="w-full bg-[#040404] border border-white/15 px-3 py-2 text-[0.75rem] font-mono-custom text-[#E8EDF2]"></select>
+            </div>
+          </div>
+
+          <!-- Upload Controls -->
+          <div id="panel-upload" class="hidden">
+            <label class="block text-[0.5625rem] font-mono-custom text-[#5A5E63] uppercase tracking-[0.18em] mb-2">Upload JPG / PNG Gesture</label>
+            <input id="upload-input" type="file" accept="image/*" onchange="handleFileUpload(event)" class="w-full text-[0.75rem] font-mono-custom text-[#8A8F96] file:mr-4 file:py-2 file:px-4 file:border-0 file:bg-[#E8EDF2] file:text-[#040404] file:font-bold file:uppercase" />
+          </div>
+
+          <!-- Webcam Controls -->
+          <div id="panel-webcam" class="hidden flex flex-wrap gap-3 items-center justify-between">
+            <button onclick="toggleWebcam()" id="btn-webcam-toggle" class="px-4 py-2 bg-[#E8EDF2] text-[#040404] font-bold text-[0.6875rem] font-mono-custom uppercase tracking-[0.16em]">Start Live Camera</button>
+            <label class="flex items-center gap-2 text-[0.625rem] font-mono-custom text-[#8A8F96] uppercase">
+              <input id="toggle-live-gcam" type="checkbox" class="accent-[#E8EDF2]" /> Live Grad-CAM
+            </label>
+            <label class="flex items-center gap-2 text-[0.625rem] font-mono-custom text-[#8A8F96] uppercase">
+              <input id="toggle-fuzzy-append" type="checkbox" checked class="accent-[#E8EDF2]" /> Fuzzy Auto-Append
+            </label>
+          </div>
+
+          <!-- Visual Display Box -->
+          <div class="relative w-full aspect-square bg-[#040404] tech-border overflow-hidden flex items-center justify-center">
+            <div class="scanner-line"></div>
+            <img id="preview-img" src="" alt="Sign Input" class="w-full h-full object-contain" />
+            <video id="webcam-video" autoplay playsinline muted class="hidden w-full h-full object-cover scale-x-[-1]"></video>
+            <canvas id="webcam-canvas" class="hidden"></canvas>
+            <div id="roi-box" class="hidden absolute border-2 border-[#22C55E] w-[62%] h-[62%] pointer-events-none"></div>
+          </div>
+
+          <button onclick="runFullXAI()" class="w-full py-3 bg-[#E8EDF2] text-[#040404] font-bold text-[0.6875rem] font-mono-custom uppercase tracking-[0.2em] notch-clip hover:bg-white transition-colors">
+            Inspect Grad-CAM + LIME + SHAP in XAI Lab ↓
+          </button>
+        </div>
+
+        <!-- Right Telemetry & Emergency Panel -->
+        <div class="lg:col-span-7 tech-border bg-[#080808] p-[1.75rem] flex flex-col justify-between gap-6">
+          <div>
+            <div class="flex justify-between items-center mb-4">
+              <span class="text-[0.625rem] font-mono-custom text-[#8A8F96] uppercase tracking-[0.2em]">Neural Telemetry Output</span>
+              <span id="ood-badge" class="text-[0.625rem] font-mono-custom uppercase tracking-[0.16em] px-2.5 py-1 border border-[#22C55E]/40 text-[#22C55E]">VALID HAND GESTURE</span>
+            </div>
+
+            <div class="grid grid-cols-3 gap-4 mb-6">
+              <div class="tech-border bg-[#040404] p-4">
+                <div class="text-[0.5625rem] font-mono-custom text-[#5A5E63] uppercase tracking-[0.18em]">Predicted Sign</div>
+                <div id="out-label" class="text-[3.25rem] font-doto font-bold text-[#E8EDF2] leading-none mt-2">--</div>
+              </div>
+              <div class="tech-border bg-[#040404] p-4">
+                <div class="text-[0.5625rem] font-mono-custom text-[#5A5E63] uppercase tracking-[0.18em]">Confidence</div>
+                <div id="out-conf" class="text-[2.25rem] font-doto font-bold text-[#E8EDF2] leading-none mt-3">--%</div>
+              </div>
+              <div class="tech-border bg-[#040404] p-4">
+                <div class="text-[0.5625rem] font-mono-custom text-[#5A5E63] uppercase tracking-[0.18em]">Fuzzy FIS / MSE</div>
+                <div id="out-fis" class="text-[1.35rem] font-doto font-bold text-[#E8EDF2] leading-none mt-3">--</div>
+                <div id="out-mse" class="text-[0.5625rem] font-mono-custom text-[#8A8F96] mt-1">MSE: --</div>
+              </div>
+            </div>
+
+            <!-- Top-3 Bars -->
+            <div class="mb-6">
+              <div class="text-[0.5625rem] font-mono-custom text-[#5A5E63] uppercase tracking-[0.18em] mb-2">Top-3 Softmax Distribution</div>
+              <div id="top3-bars" class="space-y-2"></div>
+            </div>
+
+            <!-- Message Buffer & Emergency Controls -->
+            <div class="border-t border-white/10 pt-5">
+              <div class="flex flex-wrap justify-between items-center gap-2 mb-3">
+                <span class="text-[0.625rem] font-mono-custom text-[#8A8F96] uppercase tracking-[0.2em]">Emergency Communication Buffer</span>
+                <div class="flex gap-2">
+                  <button onclick="setDemoWord('HELP')" class="px-2.5 py-1 text-[0.5625rem] font-mono-custom uppercase tech-border text-[#E8EDF2]">Demo: HELP</button>
+                  <button onclick="setDemoWord('DOCTOR')" class="px-2.5 py-1 text-[0.5625rem] font-mono-custom uppercase tech-border text-[#E8EDF2]">Demo: DOCTOR</button>
+                  <button onclick="setDemoWord('FIRE')" class="px-2.5 py-1 text-[0.5625rem] font-mono-custom uppercase tech-border text-[#E8EDF2]">Demo: FIRE</button>
+                </div>
+              </div>
+
+              <div class="flex gap-2 mb-3">
+                <input id="msg-buffer" type="text" readonly value="" placeholder="Spelled sign sequence appears here..." class="flex-1 bg-[#040404] border-b border-white/25 px-3 py-2.5 font-mono-custom text-[0.9375rem] tracking-[0.15em] text-[#E8EDF2]" />
+                <button onclick="appendCurrentSign()" class="px-3 py-2 bg-[#E8EDF2] text-[#040404] font-bold text-[0.6875rem] font-mono-custom uppercase">+ Add</button>
+                <button onclick="backspaceBuffer()" class="px-3 py-2 tech-border text-[0.6875rem] font-mono-custom uppercase">⌫</button>
+                <button onclick="clearBuffer()" class="px-3 py-2 tech-border text-[0.6875rem] font-mono-custom uppercase">Clear</button>
+              </div>
+
+              <div class="mb-3">
+                <input id="llm-api-key" type="password" placeholder="Optional OpenAI API Key (Unit 4 LLM — leave blank for offline bilingual mode)" class="w-full bg-transparent border-b border-white/10 px-1 py-1.5 text-[0.6875rem] font-mono-custom text-[#8A8F96] focus:outline-none focus:border-white/40" />
+              </div>
+
+              <!-- Emergency Banner -->
+              <div id="emergency-panel" class="hidden tech-border bg-[#140707] border-red-500/50 p-4 space-y-2">
+                <div class="flex justify-between items-center">
+                  <span id="em-title" class="text-[0.75rem] font-mono-custom font-bold text-red-400 uppercase tracking-[0.18em]">🚨 CRITICAL ALERT</span>
+                  <span id="em-source" class="text-[0.5625rem] font-mono-custom text-[#8A8F96] uppercase">offline_template</span>
+                </div>
+                <p id="em-en" class="text-[0.875rem] text-[#E8EDF2]"></p>
+                <p id="em-hi" class="text-[0.875rem] text-[#8A8F96]"></p>
+                <div id="em-attn" class="text-[0.625rem] font-mono-custom text-[#8A8F96]"></div>
+                <div class="flex flex-wrap gap-3 pt-2">
+                  <button onclick="speakEmergency()" class="px-4 py-2 tech-border text-[0.6875rem] font-mono-custom uppercase text-[#E8EDF2]">🔊 Speak Alert</button>
+                  <button onclick="confirmSOS()" id="btn-confirm-sos" class="px-4 py-2 bg-red-500 text-white font-bold text-[0.6875rem] font-mono-custom uppercase">✓ Confirm &amp; Dispatch SOS</button>
+                </div>
+                <div id="sos-confirmed-msg" class="hidden text-[0.6875rem] font-mono-custom text-[#22C55E] pt-1">
+                  SOS CONFIRMED &amp; LOGGED — Human-in-the-loop gate prevented accidental false-alarm dispatch.
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- S.04 EXPLAINABLE AI (XAI) LAB -->
+  <section id="xai-lab" class="relative py-[6rem] px-[1.5rem] md:px-[3rem] lg:px-[5rem] border-t border-white/10 z-10">
+    <div class="max-w-[90rem] mx-auto">
+      <div class="flex flex-col md:flex-row justify-between items-start md:items-end mb-[3rem] gap-4">
+        <div>
+          <div class="text-[0.625rem] font-mono-custom text-[#5A5E63] uppercase tracking-[0.25em] mb-2">02 // Unit 3 Interpretability &amp; Faithfulness</div>
+          <h2 class="text-fluid-h2 text-[#E8EDF2] uppercase">Explainable AI Lab</h2>
+        </div>
+        <div id="faithfulness-readout" class="tech-border bg-[#080808] px-5 py-3 text-right">
+          <div class="text-[0.5625rem] font-mono-custom text-[#5A5E63] uppercase tracking-[0.18em]">Deletion Faithfulness Drop</div>
+          <div id="faith-val" class="text-[1.75rem] font-doto font-bold text-[#E8EDF2]">--%</div>
+        </div>
+      </div>
+
+      <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5 mb-10">
+        <div class="tech-border bg-[#080808] p-4">
+          <div class="text-[0.625rem] font-mono-custom text-[#8A8F96] uppercase tracking-[0.18em] mb-3">01 / Original (224×224)</div>
+          <img id="xai-orig" src="/outputs/xai_help_snapshots.png" class="w-full aspect-square object-cover bg-[#040404]" alt="Original Input" />
+        </div>
+        <div class="tech-border bg-[#080808] p-4">
+          <div class="text-[0.625rem] font-mono-custom text-[#8A8F96] uppercase tracking-[0.18em] mb-3">02 / Grad-CAM Heatmap</div>
+          <img id="xai-gradcam" src="/outputs/xai_help_snapshots.png" class="w-full aspect-square object-cover bg-[#040404]" alt="Grad-CAM" />
+        </div>
+        <div class="tech-border bg-[#080808] p-4">
+          <div class="text-[0.625rem] font-mono-custom text-[#8A8F96] uppercase tracking-[0.18em] mb-3">03 / LIME Superpixels</div>
+          <img id="xai-lime" src="/outputs/xai_help_snapshots.png" class="w-full aspect-square object-cover bg-[#040404]" alt="LIME" />
+        </div>
+        <div class="tech-border bg-[#080808] p-4">
+          <div class="text-[0.625rem] font-mono-custom text-[#8A8F96] uppercase tracking-[0.18em] mb-3">04 / SHAP Attribution</div>
+          <img id="xai-shap" src="/outputs/xai_help_snapshots.png" class="w-full aspect-square object-cover bg-[#040404]" alt="SHAP" />
+        </div>
+      </div>
+
+      <div class="tech-border bg-[#080808] p-6">
+        <div class="text-[0.625rem] font-mono-custom text-[#8A8F96] uppercase tracking-[0.2em] mb-4">Pre-Computed Emergency Keyword Audit ("H-E-L-P": Grad-CAM / LIME / SHAP)</div>
+        <img src="/outputs/xai_help_snapshots.png" alt="XAI HELP Snapshots" class="w-full max-h-[36rem] object-contain mx-auto" />
+      </div>
+    </div>
+  </section>
+
+  <!-- S.05 BENCHMARKS & LATENT SPACE -->
+  <section id="benchmarks" class="relative py-[6rem] px-[1.5rem] md:px-[3rem] lg:px-[5rem] border-t border-white/10 z-10">
+    <div class="max-w-[90rem] mx-auto">
+      <div class="mb-[3rem]">
+        <div class="text-[0.625rem] font-mono-custom text-[#5A5E63] uppercase tracking-[0.25em] mb-2">03 // Unit 4 Foundational Comparison &amp; Unit 2 Latent Space</div>
+        <h2 class="text-fluid-h2 text-[#E8EDF2] uppercase">Benchmarks &amp; Telemetry</h2>
+      </div>
+
+      <!-- Case-File Benchmark Table -->
+      <div class="tech-border bg-[#080808] p-6 mb-8 overflow-x-auto">
+        <table class="w-full text-left border-collapse">
+          <thead>
+            <tr class="border-b border-white/10 text-[0.625rem] font-mono-custom text-[#5A5E63] uppercase tracking-[0.2em]">
+              <th class="py-3 pr-4">Architecture</th>
+              <th class="py-3 px-4 text-right">Test Accuracy</th>
+              <th class="py-3 px-4 text-right">Macro F1</th>
+              <th class="py-3 px-4 text-right">Parameters</th>
+              <th class="py-3 px-4 text-right">Latency</th>
+              <th class="py-3 pl-4 text-right">Webcam FPS</th>
+            </tr>
+          </thead>
+          <tbody id="benchmark-tbody" class="font-mono-custom text-[0.8125rem] divide-y divide-white/5"></tbody>
+        </table>
+      </div>
+
+      <div class="grid grid-cols-1 lg:grid-cols-2 gap-6 mb-6">
+        <div class="tech-border bg-[#080808] p-5">
+          <div class="text-[0.625rem] font-mono-custom text-[#8A8F96] uppercase tracking-[0.2em] mb-3">Accuracy vs. Webcam FPS Benchmark</div>
+          <img src="/outputs/model_benchmark.png" alt="Model Benchmark" class="w-full object-contain" />
+        </div>
+        <div class="tech-border bg-[#080808] p-5">
+          <div class="text-[0.625rem] font-mono-custom text-[#8A8F96] uppercase tracking-[0.2em] mb-3">Two-Stage Training &amp; Validation Curves</div>
+          <img src="/outputs/training_history.png" alt="Training History" class="w-full object-contain" />
+        </div>
+      </div>
+
+      <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+        <div class="tech-border bg-[#080808] p-5">
+          <div class="text-[0.625rem] font-mono-custom text-[#8A8F96] uppercase tracking-[0.2em] mb-3">t-SNE 1280-D Latent Space Clusters</div>
+          <img src="/outputs/tsne_latent_space.png" alt="t-SNE Latent Space" class="w-full object-contain" />
+        </div>
+        <div class="tech-border bg-[#080808] p-5">
+          <div class="text-[0.625rem] font-mono-custom text-[#8A8F96] uppercase tracking-[0.2em] mb-3">Held-Out Test Confusion Matrix (A–Z)</div>
+          <img src="/outputs/confusion_matrix.png" alt="Confusion Matrix" class="w-full object-contain" />
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- S.06 SYLLABUS ARCHITECTURE ACCORDION -->
+  <section id="architecture" class="relative py-[6rem] px-[1.5rem] md:px-[3rem] lg:px-[5rem] border-t border-white/10 z-10">
+    <div class="max-w-[90rem] mx-auto">
+      <div class="mb-[3rem]">
+        <div class="text-[0.625rem] font-mono-custom text-[#5A5E63] uppercase tracking-[0.25em] mb-2">04 // Advance Machine Learning Syllabus Mapping</div>
+        <h2 class="text-fluid-h2 text-[#E8EDF2] uppercase">System Protocols</h2>
+      </div>
+
+      <div class="divide-y divide-white/10 border-y border-white/10">
+        <div class="acc-row active-row py-6 cursor-pointer" onclick="this.classList.toggle('active-row')">
+          <div class="flex justify-between items-center">
+            <div class="flex items-center gap-6">
+              <span class="font-mono-custom text-[0.75rem] text-[#5A5E63]">01</span>
+              <span class="text-[1.35rem] md:text-[1.75rem] font-medium uppercase tracking-[-0.02em]">Unit 1 — Fuzzy Inference Gate &amp; Representation Embeddings</span>
+            </div>
+            <span class="acc-icon text-2xl font-mono-custom transition-transform duration-500">+</span>
+          </div>
+          <div class="acc-content text-[#8A8F96] text-[0.95rem] leading-relaxed pl-10">
+            Mamdani Fuzzy Inference System (<code>src/fuzzy_gate.py</code>) fuses softmax probability and frame-hold streak ratio into <code>AUTO_APPEND</code>, <code>HOLD_VERIFY</code>, or <code>REJECT</code>. Penultimate 1280-D embeddings capture latent gesture geometry across 26 classes.
+          </div>
+        </div>
+
+        <div class="acc-row py-6 cursor-pointer" onclick="this.classList.toggle('active-row')">
+          <div class="flex justify-between items-center">
+            <div class="flex items-center gap-6">
+              <span class="font-mono-custom text-[0.75rem] text-[#5A5E63]">02</span>
+              <span class="text-[1.35rem] md:text-[1.75rem] font-medium uppercase tracking-[-0.02em]">Unit 2 — Convolutional Autoencoder OOD &amp; Sequence Attention</span>
+            </div>
+            <span class="acc-icon text-2xl font-mono-custom transition-transform duration-500">+</span>
+          </div>
+          <div class="acc-content text-[#8A8F96] text-[0.95rem] leading-relaxed pl-10">
+            A 32-D Convolutional Autoencoder (<code>src/train_autoencoder.py</code>) rejects non-hand frames (100% noise rejection at MSE threshold <code>0.0130</code>), while Sequence Attention weights highlight emergency keywords (<code>HELP</code>, <code>DOCTOR</code>, <code>FIRE</code>).
+          </div>
+        </div>
+
+        <div class="acc-row py-6 cursor-pointer" onclick="this.classList.toggle('active-row')">
+          <div class="flex justify-between items-center">
+            <div class="flex items-center gap-6">
+              <span class="font-mono-custom text-[0.75rem] text-[#5A5E63]">03</span>
+              <span class="text-[1.35rem] md:text-[1.75rem] font-medium uppercase tracking-[-0.02em]">Unit 3 — Grad-CAM, LIME, SHAP &amp; Deletion Faithfulness</span>
+            </div>
+            <span class="acc-icon text-2xl font-mono-custom transition-transform duration-500">+</span>
+          </div>
+          <div class="acc-content text-[#8A8F96] text-[0.95rem] leading-relaxed pl-10">
+            Every prediction can be audited via Grad-CAM, LIME superpixels, and SHAP PartitionExplainer, quantitatively verified by Top-20% Deletion Faithfulness (up to <code>87.70%</code> confidence drop on <code>P</code>) and protected by human-in-the-loop SOS confirmation.
+          </div>
+        </div>
+
+        <div class="acc-row py-6 cursor-pointer" onclick="this.classList.toggle('active-row')">
+          <div class="flex justify-between items-center">
+            <div class="flex items-center gap-6">
+              <span class="font-mono-custom text-[0.75rem] text-[#5A5E63]">04</span>
+              <span class="text-[1.35rem] md:text-[1.75rem] font-medium uppercase tracking-[-0.02em]">Unit 4 — Transfer Learning, Model Benchmarking &amp; LLM Alerting</span>
+            </div>
+            <span class="acc-icon text-2xl font-mono-custom transition-transform duration-500">+</span>
+          </div>
+          <div class="acc-content text-[#8A8F96] text-[0.95rem] leading-relaxed pl-10">
+            Two-stage fine-tuning on unified 2-handed ISL + 1-handed ASL (<code>19,578</code> images) benchmarked across MobileNetV2 (<code>74.5 FPS</code>), EfficientNet-B0 (<code>55.1 FPS</code>), and ResNet50 (<code>48.2 FPS</code>), paired with an optional LLM API + offline bilingual responder contextualizer.
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- FOOTER -->
+  <footer class="border-t border-white/10 py-[3rem] px-[1.5rem] md:px-[3rem] lg:px-[5rem] text-[0.6875rem] font-mono-custom text-[#5A5E63] uppercase tracking-[0.18em]">
+    <div class="max-w-[90rem] mx-auto flex flex-col sm:flex-row justify-between items-center gap-4">
+      <div>SIGN // MERIDYN PRECISION — UN SDG 10 &amp; SDG 03</div>
+      <a href="https://github.com/Rohitpvt/Sign-Language-Detection-Model" target="_blank" class="text-[#E8EDF2] hover:underline">GitHub: Rohitpvt/Sign-Language-Detection-Model ↗</a>
+    </div>
+  </footer>
+
+  <script>
+    let currentMode = 'sample';
+    let uploadedFile = null;
+    let webcamStream = null;
+    let webcamTimer = null;
+    let streakLabel = null;
+    let streakCount = 0;
+    let lastAppendMs = 0;
+
+    // Clock & Scroll progress
+    setInterval(() => {
+      const now = new Date();
+      document.getElementById('clock-utc').textContent = now.toISOString().substring(11, 19) + ' UTC';
+    }, 1000);
+
+    window.addEventListener('scroll', () => {
+      const h = document.documentElement;
+      const pct = (h.scrollTop / Math.max(1, h.scrollHeight - h.clientHeight)) * 100;
+      document.getElementById('scroll-progress').style.width = pct + '%';
+    });
+
+    async function initOverview() {
+      const res = await fetch('/api/overview');
+      const data = await res.json();
+      document.getElementById('nav-device').textContent = `${data.device.toUpperCase()} // READY`;
+
+      if (data.metrics && data.metrics.test_accuracy) {
+        document.getElementById('hero-acc').textContent = (data.metrics.test_accuracy * 100).toFixed(2) + '%';
+      }
+
+      const sel = document.getElementById('sample-letter');
+      sel.innerHTML = data.classes.map(c => `<option value="${c}" ${c === 'H' ? 'selected' : ''}>${c}</option>`).join('');
+
+      const tbody = document.getElementById('benchmark-tbody');
+      tbody.innerHTML = (data.benchmark || []).map(r => `
+        <tr class="hover:bg-white/[0.02]">
+          <td class="py-3 pr-4 font-bold text-[#E8EDF2]">${r.architecture}</td>
+          <td class="py-3 px-4 text-right text-[#22C55E]">${(r.test_accuracy * 100).toFixed(2)}%</td>
+          <td class="py-3 px-4 text-right">${r.macro_f1.toFixed(4)}</td>
+          <td class="py-3 px-4 text-right text-[#8A8F96]">${r.params_millions}M</td>
+          <td class="py-3 px-4 text-right text-[#8A8F96]">${r.latency_ms} ms</td>
+          <td class="py-3 pl-4 text-right font-bold">${r.webcam_fps} FPS</td>
+        </tr>
+      `).join('');
+
+      await loadSamples();
+    }
+
+    async function loadSamples() {
+      const letter = document.getElementById('sample-letter').value || 'H';
+      const res = await fetch(`/api/samples?letter=${letter}&limit=15`);
+      const data = await res.json();
+      const fileSel = document.getElementById('sample-file');
+      fileSel.innerHTML = data.files.map(f => `<option value="${f.name}" data-url="${f.url}">${f.name}</option>`).join('');
+      await predictCurrentSample();
+    }
+
+    function setMode(mode) {
+      currentMode = mode;
+      stopWebcam();
+      ['sample', 'upload', 'webcam'].forEach(m => {
+        document.getElementById(`panel-${m}`).classList.toggle('hidden', m !== mode);
+        const btn = document.getElementById(`btn-mode-${m}`);
+        if (m === mode) {
+          btn.className = 'mode-btn px-4 py-2 text-[0.6875rem] font-mono-custom uppercase tracking-[0.16em] bg-[#E8EDF2] text-[#040404] font-bold';
+        } else {
+          btn.className = 'mode-btn px-4 py-2 text-[0.6875rem] font-mono-custom uppercase tracking-[0.16em] tech-border text-[#8A8F96]';
+        }
+      });
+      document.getElementById('preview-img').classList.toggle('hidden', mode === 'webcam');
+      document.getElementById('webcam-video').classList.toggle('hidden', mode !== 'webcam');
+      document.getElementById('roi-box').classList.toggle('hidden', mode !== 'webcam');
+      if (mode === 'sample') predictCurrentSample();
+    }
+
+    async function predictCurrentSample() {
+      const letter = document.getElementById('sample-letter').value;
+      const opt = document.getElementById('sample-file').selectedOptions[0];
+      if (!opt) return;
+      document.getElementById('preview-img').src = opt.dataset.url;
+
+      const fd = new FormData();
+      fd.append('sample_letter', letter);
+      fd.append('sample_name', opt.value);
+      fd.append('enable_ood', document.getElementById('toggle-ood').checked);
+      const res = await fetch('/api/predict', { method: 'POST', body: fd });
+      renderPrediction(await res.json());
+    }
+
+    async function handleFileUpload(ev) {
+      const file = ev.target.files[0];
+      if (!file) return;
+      uploadedFile = file;
+      document.getElementById('preview-img').src = URL.createObjectURL(file);
+      const fd = new FormData();
+      fd.append('file', file);
+      fd.append('enable_ood', document.getElementById('toggle-ood').checked);
+      const res = await fetch('/api/predict', { method: 'POST', body: fd });
+      renderPrediction(await res.json());
+    }
+
+    function renderPrediction(data) {
+      const badge = document.getElementById('ood-badge');
+      if (data.is_ood) {
+        badge.textContent = 'NO HAND SIGN (OOD)';
+        badge.className = 'text-[0.625rem] font-mono-custom uppercase tracking-[0.16em] px-2.5 py-1 border border-red-500/50 text-red-400';
+      } else {
+        badge.textContent = 'VALID HAND GESTURE';
+        badge.className = 'text-[0.625rem] font-mono-custom uppercase tracking-[0.16em] px-2.5 py-1 border border-[#22C55E]/40 text-[#22C55E]';
+      }
+
+      document.getElementById('out-label').textContent = data.is_ood ? 'OOD' : data.pred_label;
+      document.getElementById('out-conf').textContent = (data.confidence * 100).toFixed(1) + '%';
+      document.getElementById('out-fis').textContent = `${data.fuzzy_score.toFixed(2)} (${data.fuzzy_decision})`;
+      document.getElementById('out-mse').textContent = `AE MSE: ${data.mse.toFixed(4)} / ${data.threshold.toFixed(4)}`;
+
+      document.getElementById('top3-bars').innerHTML = data.top3.map(t => `
+        <div>
+          <div class="flex justify-between text-[0.6875rem] font-mono-custom mb-1">
+            <span>${t.label}</span><span>${(t.prob * 100).toFixed(1)}%</span>
+          </div>
+          <div class="w-full h-1.5 bg-white/10">
+            <div class="h-full bg-[#E8EDF2]" style="width:${(t.prob * 100).toFixed(1)}%"></div>
+          </div>
+        </div>
+      `).join('');
+    }
+
+    async function runFullXAI() {
+      const fd = new FormData();
+      if (currentMode === 'sample') {
+        fd.append('sample_letter', document.getElementById('sample-letter').value);
+        fd.append('sample_name', document.getElementById('sample-file').value);
+      } else if (currentMode === 'upload' && uploadedFile) {
+        fd.append('file', uploadedFile);
+      } else if (currentMode === 'webcam') {
+        const blob = await captureWebcamBlob();
+        if (!blob) return;
+        fd.append('file', blob, 'frame.jpg');
+      }
+      document.getElementById('faith-val').textContent = 'COMPUTING...';
+      document.getElementById('xai-lab').scrollIntoView({ behavior: 'smooth' });
+
+      const res = await fetch('/api/explain', { method: 'POST', body: fd });
+      const data = await res.json();
+      document.getElementById('xai-orig').src = data.orig_b64;
+      document.getElementById('xai-gradcam').src = data.gradcam_b64;
+      if (data.lime_b64) document.getElementById('xai-lime').src = data.lime_b64;
+      if (data.shap_b64) document.getElementById('xai-shap').src = data.shap_b64;
+      document.getElementById('faith-val').textContent = (data.faithfulness.faithfulness_drop * 100).toFixed(2) + '%';
+    }
+
+    async function toggleWebcam() {
+      if (webcamStream) {
+        stopWebcam();
+        return;
+      }
+      try {
+        webcamStream = await navigator.mediaDevices.getUserMedia({ video: true });
+        const video = document.getElementById('webcam-video');
+        video.srcObject = webcamStream;
+        document.getElementById('btn-webcam-toggle').textContent = 'Stop Live Camera';
+        webcamTimer = setInterval(processWebcamFrame, 260);
+      } catch (err) {
+        alert('Webcam access denied or unavailable: ' + err.message);
+      }
+    }
+
+    function stopWebcam() {
+      if (webcamTimer) { clearInterval(webcamTimer); webcamTimer = null; }
+      if (webcamStream) { webcamStream.getTracks().forEach(t => t.stop()); webcamStream = null; }
+      document.getElementById('btn-webcam-toggle').textContent = 'Start Live Camera';
+    }
+
+    function captureWebcamBlob() {
+      return new Promise(resolve => {
+        const video = document.getElementById('webcam-video');
+        if (!video.videoWidth) return resolve(null);
+        const canvas = document.getElementById('webcam-canvas');
+        const size = Math.floor(Math.min(video.videoWidth, video.videoHeight) * 0.62);
+        const sx = Math.floor((video.videoWidth - size) / 2);
+        const sy = Math.floor((video.videoHeight - size) / 2);
+        canvas.width = 224;
+        canvas.height = 224;
+        const ctx = canvas.getContext('2d');
+        ctx.translate(224, 0);
+        ctx.scale(-1, 1);
+        ctx.drawImage(video, sx, sy, size, size, 0, 0, 224, 224);
+        canvas.toBlob(resolve, 'image/jpeg', 0.85);
+      });
+    }
+
+    async function processWebcamFrame() {
+      const blob = await captureWebcamBlob();
+      if (!blob) return;
+      const fd = new FormData();
+      fd.append('file', blob, 'frame.jpg');
+      fd.append('enable_ood', document.getElementById('toggle-ood').checked);
+      fd.append('with_gradcam', document.getElementById('toggle-live-gcam').checked);
+      fd.append('streak_ratio', Math.min(1.0, streakCount / 6.0));
+      const res = await fetch('/api/predict', { method: 'POST', body: fd });
+      const data = await res.json();
+
+      if (!data.is_ood) {
+        if (data.pred_label === streakLabel) streakCount++;
+        else { streakLabel = data.pred_label; streakCount = 1; }
+      } else {
+        streakCount = 0;
+      }
+
+      renderPrediction(data);
+      if (
+        document.getElementById('toggle-fuzzy-append').checked &&
+        !data.is_ood &&
+        data.fuzzy_decision === 'AUTO_APPEND' &&
+        Date.now() - lastAppendMs > 1600
+      ) {
+        lastAppendMs = Date.now();
+        streakCount = 0;
+        const buf = document.getElementById('msg-buffer');
+        buf.value += data.pred_label;
+        await updateEmergencyState();
+      }
+    }
+
+    async function updateEmergencyState() {
+      const msg = document.getElementById('msg-buffer').value;
+      const fd = new FormData();
+      fd.append('message', msg);
+      fd.append('api_key', document.getElementById('llm-api-key').value || '');
+      const res = await fetch('/api/emergency', { method: 'POST', body: fd });
+      const data = await res.json();
+
+      const panel = document.getElementById('emergency-panel');
+      if (data.context.is_emergency) {
+        panel.classList.remove('hidden');
+        document.getElementById('em-title').textContent = `🚨 ${data.context.severity} ALERT — KEYWORD: ${data.context.keyword}`;
+        document.getElementById('em-source').textContent = data.context.source;
+        document.getElementById('em-en').textContent = 'EN: ' + data.context.english;
+        document.getElementById('em-hi').textContent = 'HI: ' + data.context.hindi;
+        document.getElementById('em-attn').textContent = 'Sequence Attention: ' + data.attention.map(a => `${a.char}(${a.weight})`).join(' ');
+      } else {
+        panel.classList.add('hidden');
+        document.getElementById('sos-confirmed-msg').classList.add('hidden');
+      }
+    }
+
+    function appendCurrentSign() {
+      const lbl = document.getElementById('out-label').textContent;
+      if (lbl && lbl !== '--' && lbl !== 'OOD') {
+        document.getElementById('msg-buffer').value += lbl;
+        updateEmergencyState();
+      }
+    }
+    function backspaceBuffer() {
+      const buf = document.getElementById('msg-buffer');
+      buf.value = buf.value.slice(0, -1);
+      updateEmergencyState();
+    }
+    function clearBuffer() {
+      document.getElementById('msg-buffer').value = '';
+      updateEmergencyState();
+    }
+    function setDemoWord(w) {
+      document.getElementById('msg-buffer').value = w;
+      updateEmergencyState();
+    }
+    function confirmSOS() {
+      document.getElementById('sos-confirmed-msg').classList.remove('hidden');
+    }
+    function speakEmergency() {
+      const text = document.getElementById('em-en').textContent.replace('EN: ', '');
+      if ('speechSynthesis' in window) {
+        window.speechSynthesis.speak(new SpeechSynthesisUtterance(text));
+      }
+    }
+
+    initOverview();
+  </script>
+</body>
+</html>
