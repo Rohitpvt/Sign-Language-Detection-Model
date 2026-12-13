@@ -262,6 +262,9 @@
             <div class="flex flex-wrap gap-3 items-center justify-between">
               <button onclick="toggleWebcam()" id="btn-webcam-toggle" class="px-4 py-2 bg-[#E8EDF2] text-[#040404] font-bold text-[0.6875rem] font-mono-custom uppercase tracking-[0.16em]">Start Live Camera</button>
               <label class="flex items-center gap-2 text-[0.625rem] font-mono-custom text-[#8A8F96] uppercase">
+                <input id="toggle-browser-cam" type="checkbox" class="accent-[#E8EDF2]" /> Browser Cam
+              </label>
+              <label class="flex items-center gap-2 text-[0.625rem] font-mono-custom text-[#8A8F96] uppercase">
                 <input id="toggle-live-gcam" type="checkbox" class="accent-[#E8EDF2]" /> Live Grad-CAM
               </label>
               <label class="flex items-center gap-2 text-[0.625rem] font-mono-custom text-[#8A8F96] uppercase">
@@ -659,7 +662,7 @@
         fd.append('sample_name', document.getElementById('sample-file').value);
       } else if (currentMode === 'upload' && uploadedFile) {
         fd.append('file', uploadedFile);
-      } else if (currentMode === 'webcam') {
+      } else if (currentMode === 'webcam' && !serverCamActive) {
         const blob = await captureWebcamBlob();
         if (!blob) return;
         fd.append('file', blob, 'frame.jpg');
@@ -687,8 +690,9 @@
       const video = document.getElementById('webcam-video');
       const preview = document.getElementById('preview-img');
       const roi = document.getElementById('roi-box');
+      const useBrowserCam = document.getElementById('toggle-browser-cam').checked;
 
-      if (navigator.mediaDevices && navigator.mediaDevices.getUserMedia) {
+      if (useBrowserCam && navigator.mediaDevices && navigator.mediaDevices.getUserMedia) {
         try {
           statusEl.textContent = 'Requesting browser webcam...';
           webcamStream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'user' }, audio: false });
@@ -704,11 +708,9 @@
         } catch (err) {
           statusEl.textContent = `Browser cam blocked (${err.name}). Switching to Server OpenCV Feed...`;
         }
-      } else {
-        statusEl.textContent = 'Browser MediaDevices unavailable. Switching to Server OpenCV Feed...';
       }
 
-      // Automatic Server-Side OpenCV MJPEG fallback
+      // Instant Server-Side OpenCV MJPEG Feed (no browser permission prompt needed)
       serverCamActive = true;
       const ood = document.getElementById('toggle-ood').checked;
       const gcam = document.getElementById('toggle-live-gcam').checked;

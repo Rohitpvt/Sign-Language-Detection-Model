@@ -66,6 +66,8 @@ def _pil_from_request(file_bytes: bytes | None, sample_letter: str | None, sampl
         target = TEST_DIR / sample_letter / sample_name
         if target.exists():
             return Image.open(target).convert("RGB")
+    if _LAST_ROI_PIL is not None:
+        return _LAST_ROI_PIL
     raise ValueError("Provide an uploaded image or valid sample_letter + sample_name.")
 
 
