@@ -288,6 +288,19 @@
           <button onclick="runFullXAI()" class="w-full py-3 bg-[#E8EDF2] text-[#040404] font-bold text-[0.6875rem] font-mono-custom uppercase tracking-[0.2em] notch-clip hover:bg-white transition-colors">
             Inspect Grad-CAM + LIME + SHAP in XAI Lab ↓
           </button>
+
+          <!-- Few-Shot Personal Calibration -->
+          <div class="border-t border-white/10 pt-4 flex flex-col gap-2">
+            <div class="flex justify-between items-center">
+              <span class="text-[0.5625rem] font-mono-custom text-[#5A5E63] uppercase tracking-[0.18em]">Few-Shot Hand Calibration</span>
+              <span id="cal-status" class="text-[0.5625rem] font-mono-custom text-[#8A8F96] uppercase">0 samples</span>
+            </div>
+            <div class="flex gap-2">
+              <select id="cal-letter" class="bg-[#040404] border border-white/15 px-2.5 py-1.5 text-[0.75rem] font-mono-custom text-[#E8EDF2]"></select>
+              <button onclick="captureCalibration()" class="flex-1 py-1.5 tech-border text-[0.625rem] font-mono-custom uppercase tracking-[0.14em] text-[#E8EDF2]">+ Calibrate Frame</button>
+              <button onclick="clearCalibration()" class="px-3 py-1.5 tech-border text-[0.625rem] font-mono-custom uppercase text-[#8A8F96]">Reset</button>
+            </div>
+          </div>
         </div>
 
         <!-- Right Telemetry & Emergency Panel -->
@@ -331,12 +344,13 @@
                 </div>
               </div>
 
-              <div class="flex gap-2 mb-3">
+              <div class="flex gap-2 mb-2">
                 <input id="msg-buffer" type="text" readonly value="" placeholder="Spelled sign sequence appears here..." class="flex-1 bg-[#040404] border-b border-white/25 px-3 py-2.5 font-mono-custom text-[0.9375rem] tracking-[0.15em] text-[#E8EDF2]" />
                 <button onclick="appendCurrentSign()" class="px-3 py-2 bg-[#E8EDF2] text-[#040404] font-bold text-[0.6875rem] font-mono-custom uppercase">+ Add</button>
                 <button onclick="backspaceBuffer()" class="px-3 py-2 tech-border text-[0.6875rem] font-mono-custom uppercase">⌫</button>
                 <button onclick="clearBuffer()" class="px-3 py-2 tech-border text-[0.6875rem] font-mono-custom uppercase">Clear</button>
               </div>
+              <div id="autocomplete-chips" class="flex flex-wrap gap-2 mb-3"></div>
 
               <div class="mb-3">
                 <input id="llm-api-key" type="password" placeholder="Optional OpenAI API Key (Unit 4 LLM — leave blank for offline bilingual mode)" class="w-full bg-transparent border-b border-white/10 px-1 py-1.5 text-[0.6875rem] font-mono-custom text-[#8A8F96] focus:outline-none focus:border-white/40" />
@@ -358,6 +372,16 @@
                 <div id="sos-confirmed-msg" class="hidden text-[0.6875rem] font-mono-custom text-[#22C55E] pt-1">
                   SOS CONFIRMED &amp; LOGGED — Human-in-the-loop gate prevented accidental false-alarm dispatch.
                 </div>
+              </div>
+
+              <!-- Bidirectional Responder Text -> ISL Visuals -->
+              <div class="border-t border-white/10 pt-4 mt-4">
+                <div class="text-[0.5625rem] font-mono-custom text-[#5A5E63] uppercase tracking-[0.18em] mb-2">Bidirectional Responder Reply (Text → ISL Sign Sequence)</div>
+                <div class="flex gap-2 mb-3">
+                  <input id="responder-input" type="text" placeholder="Type reply for signer (e.g. WAIT SAFE)..." class="flex-1 bg-[#040404] border-b border-white/20 px-3 py-2 font-mono-custom text-[0.75rem] text-[#E8EDF2]" />
+                  <button onclick="renderTextToISL()" class="px-4 py-2 tech-border text-[0.625rem] font-mono-custom uppercase text-[#E8EDF2]">Translate → ISL</button>
+                </div>
+                <div id="responder-cards" class="flex flex-wrap gap-2"></div>
               </div>
             </div>
           </div>
@@ -559,6 +583,11 @@
 
       const sel = document.getElementById('sample-letter');
       sel.innerHTML = data.classes.map(c => `<option value="${c}" ${c === 'H' ? 'selected' : ''}>${c}</option>`).join('');
+      const calSel = document.getElementById('cal-letter');
+      if (calSel) calSel.innerHTML = data.classes.map(c => `<option value="${c}">${c}</option>`).join('');
+      const calTotal = Object.values(data.calibrated_counts || {}).reduce((a, b) => a + b, 0);
+      const calEl = document.getElementById('cal-status');
+      if (calEl) calEl.textContent = `${calTotal} calibrated samples`;
 
       const tbody = document.getElementById('benchmark-tbody');
       tbody.innerHTML = (data.benchmark || []).map(r => `
@@ -630,11 +659,15 @@
 
     function renderPrediction(data) {
       const badge = document.getElementById('ood-badge');
-      if (data.is_ood) {
+      if (data.no_hand) {
+        badge.textContent = 'NO HAND DETECTED';
+        badge.className = 'text-[0.625rem] font-mono-custom uppercase tracking-[0.16em] px-2.5 py-1 border border-yellow-500/50 text-yellow-400';
+      } else if (data.is_ood) {
         badge.textContent = 'NO HAND SIGN (OOD)';
         badge.className = 'text-[0.625rem] font-mono-custom uppercase tracking-[0.16em] px-2.5 py-1 border border-red-500/50 text-red-400';
       } else {
-        badge.textContent = 'VALID HAND GESTURE';
+        const handsTag = data.num_hands ? ` (${data.num_hands}H SKELETON)` : '';
+        badge.textContent = `VALID HAND GESTURE${handsTag}`;
         badge.className = 'text-[0.625rem] font-mono-custom uppercase tracking-[0.16em] px-2.5 py-1 border border-[#22C55E]/40 text-[#22C55E]';
       }
 
@@ -784,6 +817,7 @@
       fd.append('file', blob, 'frame.jpg');
       fd.append('enable_ood', document.getElementById('toggle-ood').checked);
       fd.append('with_gradcam', document.getElementById('toggle-live-gcam').checked);
+      fd.append('require_hands', 'true');
       fd.append('streak_ratio', Math.min(1.0, streakCount / 6.0));
       const res = await fetch('/api/predict', { method: 'POST', body: fd });
       const data = await res.json();
@@ -825,6 +859,11 @@
       fd.append('api_key', document.getElementById('llm-api-key').value || '');
       const res = await fetch('/api/emergency', { method: 'POST', body: fd });
       const data = await res.json();
+
+      const chips = document.getElementById('autocomplete-chips');
+      chips.innerHTML = (data.suggestions || []).map(kw =>
+        `<button onclick="completeWord('${kw}')" class="px-2.5 py-1 bg-[#E8EDF2]/10 border border-[#E8EDF2]/30 text-[0.625rem] font-mono-custom uppercase text-[#E8EDF2] hover:bg-[#E8EDF2] hover:text-[#040404]">Complete: ${kw}</button>`
+      ).join('');
 
       const panel = document.getElementById('emergency-panel');
       if (data.context.is_emergency) {
@@ -868,6 +907,48 @@
       if ('speechSynthesis' in window) {
         window.speechSynthesis.speak(new SpeechSynthesisUtterance(text));
       }
+    }
+
+    function completeWord(kw) {
+      const buf = document.getElementById('msg-buffer');
+      const parts = buf.value.trim().split(/\s+/);
+      parts[parts.length - 1] = kw;
+      buf.value = parts.join(' ');
+      updateEmergencyState();
+    }
+
+    async function renderTextToISL() {
+      const txt = document.getElementById('responder-input').value;
+      const res = await fetch(`/api/text_to_isl?text=${encodeURIComponent(txt)}`);
+      const data = await res.json();
+      const box = document.getElementById('responder-cards');
+      box.innerHTML = (data.cards || []).map(c => c.url
+        ? `<div class="tech-border bg-[#040404] p-1.5 text-center w-[4.5rem]"><img src="${c.url}" class="w-full h-14 object-cover mb-1" /><div class="text-[0.625rem] font-mono-custom text-[#E8EDF2]">${c.char}</div></div>`
+        : `<div class="flex items-center px-2 text-[0.625rem] font-mono-custom text-[#5A5E63]">⎵</div>`
+      ).join('');
+    }
+
+    async function captureCalibration() {
+      const lbl = document.getElementById('cal-letter').value;
+      const fd = new FormData();
+      fd.append('label', lbl);
+      if (currentMode === 'sample') {
+        fd.append('sample_letter', document.getElementById('sample-letter').value);
+        fd.append('sample_name', document.getElementById('sample-file').value);
+      } else if (currentMode === 'upload' && uploadedFile) {
+        fd.append('file', uploadedFile);
+      } else if (currentMode === 'webcam' && !serverCamActive) {
+        const blob = await captureWebcamBlob();
+        if (blob) fd.append('file', blob, 'cal.jpg');
+      }
+      const res = await fetch('/api/calibrate', { method: 'POST', body: fd });
+      const data = await res.json();
+      document.getElementById('cal-status').textContent = data.ok ? `Calibrated ${data.label} (${data.count})` : (data.error || 'Failed');
+    }
+
+    async function clearCalibration() {
+      await fetch('/api/calibrate/clear', { method: 'POST' });
+      document.getElementById('cal-status').textContent = '0 calibrated samples';
     }
 
     initOverview();

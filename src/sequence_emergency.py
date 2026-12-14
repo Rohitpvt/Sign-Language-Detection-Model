@@ -60,6 +60,17 @@ def compute_sequence_attention(message: str) -> list[tuple[str, float]]:
     return [(ch, round(w / total, 4)) for ch, w in zip(clean, weights)]
 
 
+def get_emergency_suggestions(message: str) -> list[str]:
+    """Return matching emergency keywords whose prefix matches the trailing token."""
+    clean = message.strip().upper()
+    if not clean:
+        return []
+    last_tok = clean.split()[-1]
+    if not last_tok:
+        return []
+    return [kw for kw in EMERGENCY_PROFILES if kw.startswith(last_tok) and kw != last_tok]
+
+
 def contextualize_emergency_message(message: str, api_key: str | None = None) -> dict:
     """
     Generate a clear bilingual emergency alert. Uses an OpenAI-compatible LLM API if an

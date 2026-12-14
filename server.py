@@ -1,4 +1,4 @@
-"""FastAPI backend serving the Meridyn Precision Sign Language & XAI web UI."""
+"""FastAPI backend serving the Meridyn Precision Sign Language, MediaPipe Hybrid & XAI web UI."""
 
 import base64
 import io
@@ -19,7 +19,18 @@ PROJECT_ROOT = Path(__file__).resolve().parent
 sys.path.append(str(PROJECT_ROOT / "src"))
 
 from fuzzy_gate import evaluate_fuzzy_gate
-from sequence_emergency import compute_sequence_attention, contextualize_emergency_message
+from hybrid_predictor import (
+    load_calibration_bank,
+    load_landmark_mlp,
+    predict_hybrid,
+    save_calibration_bank,
+)
+from landmark_utils import create_hand_landmarker, extract_hand_features
+from sequence_emergency import (
+    compute_sequence_attention,
+    contextualize_emergency_message,
+    get_emergency_suggestions,
+)
 from xai_utils import (
     check_ood_gesture,
     compute_gradcam,
@@ -28,10 +39,10 @@ from xai_utils import (
     evaluate_xai_faithfulness,
     load_autoencoder_ood,
     load_isl_model,
-    predict_pil,
 )
 
 MODEL_PATH = PROJECT_ROOT / "models" / "mobilenetv2_isl.pth"
+LANDMARK_MLP_PATH = PROJECT_ROOT / "models" / "landmark_mlp.pth"
 CLASS_NAMES_PATH = PROJECT_ROOT / "models" / "class_names.json"
 AE_PATH = PROJECT_ROOT / "models" / "gesture_autoencoder.pth"
 AE_CFG_PATH = PROJECT_ROOT / "models" / "ae_config.json"
@@ -51,6 +62,26 @@ MODEL, CLASS_NAMES = load_isl_model(MODEL_PATH, CLASS_NAMES_PATH, DEVICE)
 AE_MODEL, AE_CFG = (None, None)
 if AE_PATH.exists() and AE_CFG_PATH.exists():
     AE_MODEL, AE_CFG = load_autoencoder_ood(AE_PATH, AE_CFG_PATH, DEVICE)
+
+LANDMARKER = create_hand_landmarker(num_hands=2, min_confidence=0.30)
+LANDMARK_MLP = load_landmark_mlp(LANDMARK_MLP_PATH, len(CLASS_NAMES), DEVICE)
+CALIBRATION_BANK = load_calibration_bank()
+
+SERVER_LIVE_STATE = {
+    "running": False,
+    "pred_label": "--",
+    "confidence": 0.0,
+    "top3": [],
+    "is_ood": False,
+    "no_hand": False,
+    "num_hands": 0,
+    "mse": 0.0,
+    "threshold": 0.0,
+    "fuzzy_score": 0.0,
+    "fuzzy_decision": "REJECT",
+    "error": None,
+}
+_LAST_ROI_PIL = None
 
 
 def _np_to_b64(rgb_arr: np.ndarray) -> str:
@@ -86,13 +117,19 @@ def get_overview():
     def _read_json(path: Path, default):
         return json.loads(path.read_text(encoding="utf-8")) if path.exists() else default
 
+    global LANDMARK_MLP
+    if LANDMARK_MLP is None and LANDMARK_MLP_PATH.exists():
+        LANDMARK_MLP = load_landmark_mlp(LANDMARK_MLP_PATH, len(CLASS_NAMES), DEVICE)
+
     return {
         "device": str(DEVICE),
         "classes": CLASS_NAMES,
         "metrics": _read_json(OUTPUT_DIR / "metrics.json", {}),
         "benchmark": _read_json(OUTPUT_DIR / "benchmark_results.json", []),
+        "landmark_metrics": _read_json(OUTPUT_DIR / "landmark_metrics.json", {}),
         "ae_config": AE_CFG or {},
         "faithfulness": _read_json(OUTPUT_DIR / "xai_faithfulness.json", {}),
+        "calibrated_counts": {k: len(v) for k, v in CALIBRATION_BANK.items()},
     }
 
 
@@ -116,33 +153,102 @@ async def api_predict(
     streak_ratio: float = Form(default=1.0),
     enable_ood: bool = Form(default=True),
     with_gradcam: bool = Form(default=False),
+    with_skeleton: bool = Form(default=False),
+    require_hands: bool = Form(default=False),
 ):
+    global LANDMARK_MLP
+    if LANDMARK_MLP is None and LANDMARK_MLP_PATH.exists():
+        LANDMARK_MLP = load_landmark_mlp(LANDMARK_MLP_PATH, len(CLASS_NAMES), DEVICE)
+
     raw = await file.read() if file is not None else None
     pil_img = _pil_from_request(raw, sample_letter, sample_name)
 
-    is_ood, mse, thresh = (False, 0.0, 0.0)
-    if enable_ood and AE_MODEL is not None:
-        is_ood, mse, thresh = check_ood_gesture(AE_MODEL, AE_CFG, pil_img, DEVICE)
+    res = predict_hybrid(
+        pil_img,
+        MODEL,
+        CLASS_NAMES,
+        DEVICE,
+        landmarker=LANDMARKER,
+        landmark_mlp=LANDMARK_MLP,
+        calibration_bank=CALIBRATION_BANK,
+        require_hands=require_hands,
+        draw_skeleton=with_skeleton,
+    )
 
-    pred_label, conf, probs, pred_idx = predict_pil(MODEL, pil_img, CLASS_NAMES, DEVICE)
+    if res["no_hand"]:
+        resp = {
+            "pred_label": "--",
+            "confidence": 0.0,
+            "top3": [],
+            "is_ood": True,
+            "no_hand": True,
+            "num_hands": 0,
+            "mse": 0.0,
+            "threshold": 0.0,
+            "fuzzy_score": 0.0,
+            "fuzzy_decision": "REJECT",
+        }
+        if with_skeleton and res["skeleton_rgb"] is not None:
+            resp["skeleton_b64"] = _np_to_b64(res["skeleton_rgb"])
+        return resp
+
+    is_ood, mse, thresh = (False, 0.0, 0.0)
+    if enable_ood and AE_MODEL is not None and res["num_hands"] == 0:
+        is_ood, mse, thresh = check_ood_gesture(AE_MODEL, AE_CFG, res["crop_pil"], DEVICE)
+
+    probs = res["probs"]
     top3_idx = np.argsort(probs)[::-1][:3]
     top3 = [{"label": CLASS_NAMES[i], "prob": round(float(probs[i]), 4)} for i in top3_idx]
+    fuzzy_score, fuzzy_decision = evaluate_fuzzy_gate(res["confidence"], streak_ratio)
 
-    fuzzy_score, fuzzy_decision = evaluate_fuzzy_gate(conf, streak_ratio)
     resp = {
-        "pred_label": pred_label,
-        "confidence": round(conf, 4),
+        "pred_label": res["pred_label"],
+        "confidence": round(res["confidence"], 4),
         "top3": top3,
         "is_ood": is_ood,
+        "no_hand": False,
+        "num_hands": res["num_hands"],
         "mse": round(mse, 6),
         "threshold": round(thresh, 6),
         "fuzzy_score": round(fuzzy_score, 4),
         "fuzzy_decision": fuzzy_decision,
     }
     if with_gradcam and not is_ood:
-        gradcam_rgb, _ = compute_gradcam(MODEL, pil_img, pred_idx, DEVICE)
+        gradcam_rgb, _ = compute_gradcam(MODEL, res["crop_pil"], res["pred_idx"], DEVICE)
         resp["gradcam_b64"] = _np_to_b64(gradcam_rgb)
+    if with_skeleton and res["skeleton_rgb"] is not None:
+        resp["skeleton_b64"] = _np_to_b64(res["skeleton_rgb"])
     return resp
+
+
+@app.post("/api/calibrate")
+async def api_calibrate(
+    label: str = Form(...),
+    file: UploadFile | None = File(default=None),
+    sample_letter: str | None = Form(default=None),
+    sample_name: str | None = Form(default=None),
+):
+    """Add a few-shot 136-D MediaPipe landmark sample for personalized user calibration."""
+    lbl = label.strip().upper()
+    if lbl not in CLASS_NAMES:
+        return JSONResponse({"ok": False, "error": f"Invalid label: {lbl}"}, status_code=400)
+
+    raw = await file.read() if file is not None else None
+    pil_img = _pil_from_request(raw, sample_letter, sample_name)
+    num_hands, vec, _, _ = extract_hand_features(LANDMARKER, pil_img)
+    if num_hands == 0:
+        return {"ok": False, "error": "No hand detected in frame for calibration."}
+
+    CALIBRATION_BANK.setdefault(lbl, []).append(vec.tolist())
+    save_calibration_bank(CALIBRATION_BANK)
+    return {"ok": True, "label": lbl, "count": len(CALIBRATION_BANK[lbl])}
+
+
+@app.post("/api/calibrate/clear")
+def api_calibrate_clear():
+    CALIBRATION_BANK.clear()
+    save_calibration_bank(CALIBRATION_BANK)
+    return {"ok": True}
 
 
 @app.post("/api/explain")
@@ -155,11 +261,13 @@ async def api_explain(
 ):
     raw = await file.read() if file is not None else None
     pil_img = _pil_from_request(raw, sample_letter, sample_name)
-    pred_label, conf, _, pred_idx = predict_pil(MODEL, pil_img, CLASS_NAMES, DEVICE)
+    res = predict_hybrid(pil_img, MODEL, CLASS_NAMES, DEVICE, landmarker=LANDMARKER, landmark_mlp=LANDMARK_MLP)
+    crop_img = res["crop_pil"]
+    pred_label, conf, pred_idx = res["pred_label"], res["confidence"], res["pred_idx"]
 
-    orig_b64 = _np_to_b64(np.array(pil_img.resize((224, 224)), dtype=np.uint8))
-    gradcam_rgb, cam_map = compute_gradcam(MODEL, pil_img, pred_idx, DEVICE)
-    faith = evaluate_xai_faithfulness(MODEL, pil_img, pred_idx, cam_map, DEVICE)
+    orig_b64 = _np_to_b64(np.array(crop_img.resize((224, 224)), dtype=np.uint8))
+    gradcam_rgb, cam_map = compute_gradcam(MODEL, crop_img, pred_idx, DEVICE)
+    faith = evaluate_xai_faithfulness(MODEL, crop_img, pred_idx, cam_map, DEVICE)
 
     result = {
         "pred_label": pred_label,
@@ -169,10 +277,10 @@ async def api_explain(
         "faithfulness": faith,
     }
     if run_lime:
-        lime_rgb = compute_lime_explanation(MODEL, pil_img, pred_idx, DEVICE, num_samples=160)
+        lime_rgb = compute_lime_explanation(MODEL, crop_img, pred_idx, DEVICE, num_samples=160)
         result["lime_b64"] = _np_to_b64(lime_rgb)
     if run_shap:
-        shap_rgb = compute_shap_explanation(MODEL, pil_img, pred_idx, DEVICE, max_evals=80)
+        shap_rgb = compute_shap_explanation(MODEL, crop_img, pred_idx, DEVICE, max_evals=80)
         result["shap_b64"] = _np_to_b64(shap_rgb)
     return JSONResponse(result)
 
@@ -184,22 +292,29 @@ async def api_emergency(
 ):
     ctx = contextualize_emergency_message(message, api_key=api_key or None)
     attn = compute_sequence_attention(message)
-    return {"context": ctx, "attention": [{"char": ch, "weight": w} for ch, w in attn]}
+    suggestions = get_emergency_suggestions(message)
+    return {
+        "context": ctx,
+        "attention": [{"char": ch, "weight": w} for ch, w in attn],
+        "suggestions": suggestions,
+    }
 
 
-SERVER_LIVE_STATE = {
-    "running": False,
-    "pred_label": "--",
-    "confidence": 0.0,
-    "top3": [],
-    "is_ood": False,
-    "mse": 0.0,
-    "threshold": 0.0,
-    "fuzzy_score": 0.0,
-    "fuzzy_decision": "REJECT",
-    "error": None,
-}
-_LAST_ROI_PIL = None
+@app.get("/api/text_to_isl")
+def api_text_to_isl(text: str = ""):
+    """Bidirectional Responder Mode: map English text to visual ISL sign cards."""
+    cards = []
+    for ch in text.upper():
+        if ch == " ":
+            cards.append({"char": "SPACE", "url": None})
+        elif ch in CLASS_NAMES:
+            cls_dir = TEST_DIR / ch
+            isl_files = sorted([p.name for p in cls_dir.iterdir() if p.name.startswith("isl_")]) if cls_dir.exists() else []
+            if not isl_files and cls_dir.exists():
+                isl_files = sorted([p.name for p in cls_dir.iterdir() if p.is_file()])
+            url = f"/samples/{ch}/{isl_files[0]}" if isl_files else None
+            cards.append({"char": ch, "url": url})
+    return {"text": text.upper(), "cards": cards}
 
 
 @app.get("/api/live_state")
@@ -215,12 +330,15 @@ def stop_video_feed():
 
 @app.get("/api/video_feed")
 def video_feed(cam_index: int = 0, enable_ood: bool = True, with_gradcam: bool = False):
-    """Server-side OpenCV MJPEG stream fallback when browser getUserMedia is unavailable."""
+    """Server-side OpenCV MJPEG stream with 21-keypoint MediaPipe skeleton & hybrid inference."""
     SERVER_LIVE_STATE["running"] = True
     SERVER_LIVE_STATE["error"] = None
 
     def generate():
-        global _LAST_ROI_PIL
+        global _LAST_ROI_PIL, LANDMARK_MLP
+        if LANDMARK_MLP is None and LANDMARK_MLP_PATH.exists():
+            LANDMARK_MLP = load_landmark_mlp(LANDMARK_MLP_PATH, len(CLASS_NAMES), DEVICE)
+
         cap = cv2.VideoCapture(cam_index, cv2.CAP_DSHOW)
         if not cap.isOpened():
             cap = cv2.VideoCapture(cam_index)
@@ -236,51 +354,61 @@ def video_feed(cam_index: int = 0, enable_ood: bool = True, with_gradcam: bool =
                 ok, frame = cap.read()
                 if not ok:
                     break
-                frame = cv2.flip(frame, 1)
-                h, w, _ = frame.shape
-                box_size = int(min(h, w) * 0.62)
-                x1, y1 = (w - box_size) // 2, (h - box_size) // 2
-                x2, y2 = x1 + box_size, y1 + box_size
+                rgb_frame = cv2.cvtColor(frame, cv2.COLOR_BGR2RGB)
+                pil_frame = Image.fromarray(rgb_frame)
 
-                crop_rgb = cv2.cvtColor(frame[y1:y2, x1:x2], cv2.COLOR_BGR2RGB)
-                crop_pil = Image.fromarray(crop_rgb)
-                _LAST_ROI_PIL = crop_pil
+                res = predict_hybrid(
+                    pil_frame,
+                    MODEL,
+                    CLASS_NAMES,
+                    DEVICE,
+                    landmarker=LANDMARKER,
+                    landmark_mlp=LANDMARK_MLP,
+                    calibration_bank=CALIBRATION_BANK,
+                    require_hands=True,
+                    draw_skeleton=True,
+                )
+                _LAST_ROI_PIL = res["crop_pil"]
 
-                is_ood, mse, thresh = (False, 0.0, 0.0)
-                if enable_ood and AE_MODEL is not None:
-                    is_ood, mse, thresh = check_ood_gesture(AE_MODEL, AE_CFG, crop_pil, DEVICE)
-
-                pred_label, conf, probs, pred_idx = predict_pil(MODEL, crop_pil, CLASS_NAMES, DEVICE)
-                top3_idx = np.argsort(probs)[::-1][:3]
-                top3 = [{"label": CLASS_NAMES[i], "prob": round(float(probs[i]), 4)} for i in top3_idx]
-
-                if is_ood:
+                if res["no_hand"]:
                     streak_count = 0
                     fuzzy_score, fuzzy_decision = 0.0, "REJECT"
-                    box_color = (0, 0, 255)
+                    vis_rgb = res["skeleton_rgb"]
+                    SERVER_LIVE_STATE.update({
+                        "pred_label": "--",
+                        "confidence": 0.0,
+                        "top3": [],
+                        "is_ood": True,
+                        "no_hand": True,
+                        "num_hands": 0,
+                        "fuzzy_score": 0.0,
+                        "fuzzy_decision": "REJECT",
+                    })
                 else:
+                    pred_label, conf, probs, pred_idx = res["pred_label"], res["confidence"], res["probs"], res["pred_idx"]
+                    top3_idx = np.argsort(probs)[::-1][:3]
+                    top3 = [{"label": CLASS_NAMES[i], "prob": round(float(probs[i]), 4)} for i in top3_idx]
                     streak_count = streak_count + 1 if pred_label == streak_label else 1
                     streak_label = pred_label
                     fuzzy_score, fuzzy_decision = evaluate_fuzzy_gate(conf, min(1.0, streak_count / 8.0))
-                    box_color = (34, 197, 94) if fuzzy_decision == "AUTO_APPEND" else (255, 165, 0)
+                    vis_rgb = res["skeleton_rgb"]
+                    if with_gradcam:
+                        gcam_rgb, _ = compute_gradcam(MODEL, res["crop_pil"], pred_idx, DEVICE)
+                        vis_rgb = cv2.addWeighted(vis_rgb, 0.65, cv2.resize(gcam_rgb, (vis_rgb.shape[1], vis_rgb.shape[0])), 0.35, 0)
 
-                if with_gradcam and not is_ood:
-                    gcam_rgb, _ = compute_gradcam(MODEL, crop_pil, pred_idx, DEVICE)
-                    frame[y1:y2, x1:x2] = cv2.cvtColor(cv2.resize(gcam_rgb, (x2 - x1, y2 - y1)), cv2.COLOR_RGB2BGR)
+                    SERVER_LIVE_STATE.update({
+                        "pred_label": pred_label,
+                        "confidence": round(conf, 4),
+                        "top3": top3,
+                        "is_ood": False,
+                        "no_hand": False,
+                        "num_hands": res["num_hands"],
+                        "fuzzy_score": round(fuzzy_score, 4),
+                        "fuzzy_decision": fuzzy_decision,
+                    })
 
-                cv2.rectangle(frame, (x1, y1), (x2, y2), box_color, 2)
-                SERVER_LIVE_STATE.update({
-                    "pred_label": pred_label,
-                    "confidence": round(conf, 4),
-                    "top3": top3,
-                    "is_ood": is_ood,
-                    "mse": round(mse, 6),
-                    "threshold": round(thresh, 6),
-                    "fuzzy_score": round(fuzzy_score, 4),
-                    "fuzzy_decision": fuzzy_decision,
-                })
-
-                _, jpg = cv2.imencode(".jpg", frame, [cv2.IMWRITE_JPEG_QUALITY, 80])
+                vis_bgr = cv2.cvtColor(cv2.flip(vis_rgb, 1), cv2.COLOR_RGB2BGR)
+                _, jpg = cv2.imencode(".jpg", vis_bgr, [cv2.IMWRITE_JPEG_QUALITY, 80])
                 yield (b"--frame\r\nContent-Type: image/jpeg\r\n\r\n" + jpg.tobytes() + b"\r\n")
                 time.sleep(0.03)
         finally:

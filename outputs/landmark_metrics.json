@@ -1,0 +1,8 @@
+{
+  "train_samples": 14573,
+  "val_samples": 1554,
+  "test_samples": 1570,
+  "landmark_mlp_val_acc": 0.9981,
+  "landmark_mlp_test_acc": 0.993,
+  "landmark_bilstm_test_acc": 0.9924
+}

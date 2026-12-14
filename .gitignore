@@ -10,5 +10,6 @@ data/external_isl/
 data/external_isl_2/
 .streamlit/
 *.log
+models/user_calibration.json
 .DS_Store
 Thumbs.db
