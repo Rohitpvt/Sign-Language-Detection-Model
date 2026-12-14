@@ -1,0 +1,39 @@
+{
+  "dataset": "datamunge/sign-language-mnist",
+  "train_images": 27455,
+  "test_images": 7172,
+  "baseline_zero_shot_acc": 0.197,
+  "best_test_acc": 0.9982,
+  "history": [
+    {
+      "epoch": 1,
+      "train_acc": 0.982,
+      "test_acc": 0.9925
+    },
+    {
+      "epoch": 2,
+      "train_acc": 0.9997,
+      "test_acc": 0.9972
+    },
+    {
+      "epoch": 3,
+      "train_acc": 0.9998,
+      "test_acc": 0.9982
+    },
+    {
+      "epoch": 4,
+      "train_acc": 1.0,
+      "test_acc": 0.9848
+    },
+    {
+      "epoch": 5,
+      "train_acc": 1.0,
+      "test_acc": 0.9965
+    },
+    {
+      "epoch": 6,
+      "train_acc": 1.0,
+      "test_acc": 0.9976
+    }
+  ]
+}
