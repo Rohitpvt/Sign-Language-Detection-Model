@@ -73,7 +73,7 @@ def get_emergency_suggestions(message: str) -> list[str]:
 
 def contextualize_emergency_message(message: str, api_key: str | None = None) -> dict:
     """
-    Generate a clear bilingual emergency alert. Uses an OpenAI-compatible LLM API if an
+    Generate a clear bilingual emergency alert. Uses Google AI Studio (Gemini API) if an
     API key is provided (Unit 4), and always provides a fast deterministic fallback.
     """
     clean = message.strip().upper()
@@ -90,36 +90,36 @@ def contextualize_emergency_message(message: str, api_key: str | None = None) ->
 
     kw = matched[0]
     profile = EMERGENCY_PROFILES[kw]
-    key = api_key or os.environ.get("OPENAI_API_KEY")
+    key = api_key or os.environ.get("GEMINI_API_KEY") or os.environ.get("GOOGLE_API_KEY")
 
     if key:
         try:
-            payload = json.dumps({
-                "model": "gpt-4o-mini",
-                "messages": [
-                    {
-                        "role": "system",
-                        "content": "You convert sign-language emergency keywords into a calm 1-sentence English + 1-sentence Hindi responder alert. Return JSON with keys 'english' and 'hindi'.",
-                    },
-                    {"role": "user", "content": f"Spelled sign buffer: '{clean}' (detected keyword: {kw})"},
-                ],
-                "temperature": 0.2,
-            }).encode("utf-8")
-            req = urllib.request.Request(
-                "https://api.openai.com/v1/chat/completions",
-                data=payload,
-                headers={"Content-Type": "application/json", "Authorization": f"Bearer {key}"},
+            prompt = (
+                "You convert sign-language emergency keywords into a calm 1-sentence English + "
+                "1-sentence Hindi responder alert. Return ONLY JSON with keys 'english' and 'hindi'. "
+                f"Spelled sign buffer: '{clean}' (detected keyword: {kw})."
             )
-            with urllib.request.urlopen(req, timeout=6) as resp:
+            payload = json.dumps({
+                "contents": [{"parts": [{"text": prompt}]}],
+                "generationConfig": {"temperature": 0.2, "responseMimeType": "application/json"},
+            }).encode("utf-8")
+            url = f"https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key={key.strip()}"
+            req = urllib.request.Request(
+                url,
+                data=payload,
+                headers={"Content-Type": "application/json"},
+            )
+            with urllib.request.urlopen(req, timeout=8) as resp:
                 data = json.loads(resp.read().decode("utf-8"))
-                parsed = json.loads(data["choices"][0]["message"]["content"])
+                raw_text = data["candidates"][0]["content"]["parts"][0]["text"]
+                parsed = json.loads(raw_text)
                 return {
                     "is_emergency": True,
                     "keyword": kw,
                     "severity": profile["severity"],
                     "english": parsed.get("english", profile["en"]),
                     "hindi": parsed.get("hindi", profile["hi"]),
-                    "source": "llm_api",
+                    "source": "google_ai_studio",
                 }
         except Exception:
             pass

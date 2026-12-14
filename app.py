@@ -93,7 +93,7 @@ if "last_pil_img" not in st.session_state:
 with st.sidebar:
     st.header("System Controls")
     enable_ood = st.checkbox("Autoencoder OOD 'No-Sign' Guard", value=True)
-    llm_api_key = st.text_input("Optional OpenAI API Key (Unit 4 LLM)", type="password")
+    llm_api_key = st.text_input("Optional Google AI Studio (Gemini) Key (Unit 4 LLM)", type="password")
     st.caption("Leave API key blank to use the built-in bilingual offline emergency contextualizer.")
 
 st.title("🤟 Explainable Sign Language (ISL + ASL) & Emergency Alert System")

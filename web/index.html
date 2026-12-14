@@ -344,16 +344,20 @@
                 </div>
               </div>
 
-              <div class="flex gap-2 mb-2">
-                <input id="msg-buffer" type="text" readonly value="" placeholder="Spelled sign sequence appears here..." class="flex-1 bg-[#040404] border-b border-white/25 px-3 py-2.5 font-mono-custom text-[0.9375rem] tracking-[0.15em] text-[#E8EDF2]" />
+              <div class="flex flex-wrap gap-2 mb-2">
+                <input id="msg-buffer" type="text" value="" oninput="updateEmergencyState()" placeholder="Type or sign sequence (e.g. HELP, DOCTOR)..." class="flex-1 min-w-[12rem] bg-[#040404] border-b border-white/25 px-3 py-2.5 font-mono-custom text-[0.9375rem] tracking-[0.15em] text-[#E8EDF2] uppercase focus:outline-none focus:border-white" />
                 <button onclick="appendCurrentSign()" class="px-3 py-2 bg-[#E8EDF2] text-[#040404] font-bold text-[0.6875rem] font-mono-custom uppercase">+ Add</button>
+                <button onclick="appendSpace()" class="px-3 py-2 tech-border text-[0.6875rem] font-mono-custom uppercase">⎵</button>
                 <button onclick="backspaceBuffer()" class="px-3 py-2 tech-border text-[0.6875rem] font-mono-custom uppercase">⌫</button>
                 <button onclick="clearBuffer()" class="px-3 py-2 tech-border text-[0.6875rem] font-mono-custom uppercase">Clear</button>
               </div>
               <div id="autocomplete-chips" class="flex flex-wrap gap-2 mb-3"></div>
+              <div id="normal-speak-wrap" class="hidden mb-3">
+                <button onclick="speakBuffer()" class="px-3 py-1.5 tech-border text-[0.625rem] font-mono-custom uppercase text-[#E8EDF2]">🔊 Speak Spelled Message</button>
+              </div>
 
               <div class="mb-3">
-                <input id="llm-api-key" type="password" placeholder="Optional OpenAI API Key (Unit 4 LLM — leave blank for offline bilingual mode)" class="w-full bg-transparent border-b border-white/10 px-1 py-1.5 text-[0.6875rem] font-mono-custom text-[#8A8F96] focus:outline-none focus:border-white/40" />
+                <input id="llm-api-key" type="password" placeholder="Optional Google AI Studio (Gemini) API Key — leave blank for offline bilingual mode" class="w-full bg-transparent border-b border-white/10 px-1 py-1.5 text-[0.6875rem] font-mono-custom text-[#8A8F96] focus:outline-none focus:border-white/40" />
               </div>
 
               <!-- Emergency Banner -->
@@ -866,8 +870,10 @@
       ).join('');
 
       const panel = document.getElementById('emergency-panel');
+      const speakWrap = document.getElementById('normal-speak-wrap');
       if (data.context.is_emergency) {
         panel.classList.remove('hidden');
+        speakWrap.classList.add('hidden');
         document.getElementById('em-title').textContent = `🚨 ${data.context.severity} ALERT — KEYWORD: ${data.context.keyword}`;
         document.getElementById('em-source').textContent = data.context.source;
         document.getElementById('em-en').textContent = 'EN: ' + data.context.english;
@@ -876,6 +882,7 @@
       } else {
         panel.classList.add('hidden');
         document.getElementById('sos-confirmed-msg').classList.add('hidden');
+        speakWrap.classList.toggle('hidden', !msg.trim());
       }
     }
 
@@ -884,6 +891,16 @@
       if (lbl && lbl !== '--' && lbl !== 'OOD') {
         document.getElementById('msg-buffer').value += lbl;
         updateEmergencyState();
+      }
+    }
+    function appendSpace() {
+      document.getElementById('msg-buffer').value += ' ';
+      updateEmergencyState();
+    }
+    function speakBuffer() {
+      const text = document.getElementById('msg-buffer').value.trim();
+      if (text && 'speechSynthesis' in window) {
+        window.speechSynthesis.speak(new SpeechSynthesisUtterance(text));
       }
     }
     function backspaceBuffer() {
@@ -923,8 +940,8 @@
       const data = await res.json();
       const box = document.getElementById('responder-cards');
       box.innerHTML = (data.cards || []).map(c => c.url
-        ? `<div class="tech-border bg-[#040404] p-1.5 text-center w-[4.5rem]"><img src="${c.url}" class="w-full h-14 object-cover mb-1" /><div class="text-[0.625rem] font-mono-custom text-[#E8EDF2]">${c.char}</div></div>`
-        : `<div class="flex items-center px-2 text-[0.625rem] font-mono-custom text-[#5A5E63]">⎵</div>`
+        ? `<div class="tech-border bg-[#040404] p-2.5 text-center w-[8.5rem]"><img src="${c.url}" class="w-full h-32 object-cover mb-1.5" /><div class="text-[0.875rem] font-mono-custom font-bold text-[#E8EDF2]">${c.char}</div></div>`
+        : `<div class="flex items-center px-3 text-[0.75rem] font-mono-custom text-[#5A5E63]">⎵</div>`
       ).join('');
     }
 
