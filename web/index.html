@@ -817,6 +817,7 @@
       fd.append('file', blob, 'frame.jpg');
       fd.append('enable_ood', document.getElementById('toggle-ood').checked);
       fd.append('with_gradcam', document.getElementById('toggle-live-gcam').checked);
+      fd.append('with_skeleton', 'true');
       fd.append('require_hands', 'true');
       fd.append('streak_ratio', Math.min(1.0, streakCount / 6.0));
       const res = await fetch('/api/predict', { method: 'POST', body: fd });
@@ -832,6 +833,9 @@
       const gcamEl = document.getElementById('webcam-gcam-overlay');
       if (data.gradcam_b64 && document.getElementById('toggle-live-gcam').checked) {
         gcamEl.src = data.gradcam_b64;
+        gcamEl.classList.remove('hidden');
+      } else if (data.skeleton_b64) {
+        gcamEl.src = data.skeleton_b64;
         gcamEl.classList.remove('hidden');
       } else {
         gcamEl.classList.add('hidden');
