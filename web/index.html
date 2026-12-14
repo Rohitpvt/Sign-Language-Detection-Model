@@ -280,7 +280,7 @@
             <img id="preview-img" src="" alt="Sign Input" class="w-full h-full object-contain" />
             <video id="webcam-video" autoplay playsinline muted class="hidden w-full h-full object-cover scale-x-[-1]"></video>
             <canvas id="webcam-canvas" class="hidden"></canvas>
-            <div id="roi-box" class="hidden absolute border-2 border-[#22C55E] w-[62%] h-[62%] pointer-events-none overflow-hidden">
+            <div id="roi-box" class="hidden absolute border-2 border-[#22C55E] w-[86%] h-[86%] pointer-events-none overflow-hidden">
               <img id="webcam-gcam-overlay" src="" alt="" class="hidden w-full h-full object-cover scale-x-[-1] opacity-90" />
             </div>
           </div>
@@ -799,13 +799,13 @@
         const video = document.getElementById('webcam-video');
         if (!video.videoWidth) return resolve(null);
         const canvas = document.getElementById('webcam-canvas');
-        const size = Math.floor(Math.min(video.videoWidth, video.videoHeight) * 0.62);
+        const size = Math.floor(Math.min(video.videoWidth, video.videoHeight) * 0.86);
         const sx = Math.floor((video.videoWidth - size) / 2);
         const sy = Math.floor((video.videoHeight - size) / 2);
-        canvas.width = 224;
-        canvas.height = 224;
+        canvas.width = 320;
+        canvas.height = 320;
         const ctx = canvas.getContext('2d');
-        ctx.drawImage(video, sx, sy, size, size, 0, 0, 224, 224);
+        ctx.drawImage(video, sx, sy, size, size, 0, 0, 320, 320);
         canvas.toBlob(resolve, 'image/jpeg', 0.85);
       });
     }
