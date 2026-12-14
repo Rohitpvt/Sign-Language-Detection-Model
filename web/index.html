@@ -308,29 +308,31 @@
           <div>
             <div class="flex justify-between items-center mb-4">
               <span class="text-[0.625rem] font-mono-custom text-[#8A8F96] uppercase tracking-[0.2em]">Neural Telemetry Output</span>
-              <span id="ood-badge" class="text-[0.625rem] font-mono-custom uppercase tracking-[0.16em] px-2.5 py-1 border border-[#22C55E]/40 text-[#22C55E]">VALID HAND GESTURE</span>
+              <span id="ood-badge" class="min-w-[14rem] text-center text-[0.625rem] font-mono-custom uppercase tracking-[0.16em] px-2.5 py-1 border border-[#22C55E]/40 text-[#22C55E]">VALID HAND GESTURE</span>
             </div>
 
             <div class="grid grid-cols-3 gap-4 mb-6">
-              <div class="tech-border bg-[#040404] p-4">
+              <div class="tech-border bg-[#040404] p-4 h-[7.75rem] flex flex-col justify-between">
                 <div class="text-[0.5625rem] font-mono-custom text-[#5A5E63] uppercase tracking-[0.18em]">Predicted Sign</div>
-                <div id="out-label" class="text-[3.25rem] font-doto font-bold text-[#E8EDF2] leading-none mt-2">--</div>
+                <div id="out-label" class="text-[3rem] font-doto font-bold text-[#E8EDF2] leading-none">--</div>
               </div>
-              <div class="tech-border bg-[#040404] p-4">
+              <div class="tech-border bg-[#040404] p-4 h-[7.75rem] flex flex-col justify-between">
                 <div class="text-[0.5625rem] font-mono-custom text-[#5A5E63] uppercase tracking-[0.18em]">Confidence</div>
-                <div id="out-conf" class="text-[2.25rem] font-doto font-bold text-[#E8EDF2] leading-none mt-3">--%</div>
+                <div id="out-conf" class="text-[2.25rem] font-doto font-bold text-[#E8EDF2] leading-none tabular-nums">--%</div>
               </div>
-              <div class="tech-border bg-[#040404] p-4">
+              <div class="tech-border bg-[#040404] p-4 h-[7.75rem] flex flex-col justify-between overflow-hidden">
                 <div class="text-[0.5625rem] font-mono-custom text-[#5A5E63] uppercase tracking-[0.18em]">Fuzzy FIS / MSE</div>
-                <div id="out-fis" class="text-[1.35rem] font-doto font-bold text-[#E8EDF2] leading-none mt-3">--</div>
-                <div id="out-mse" class="text-[0.5625rem] font-mono-custom text-[#8A8F96] mt-1">MSE: --</div>
+                <div>
+                  <div id="out-fis" class="text-[1.15rem] font-doto font-bold text-[#E8EDF2] leading-tight whitespace-nowrap truncate">--</div>
+                  <div id="out-mse" class="text-[0.5625rem] font-mono-custom text-[#8A8F96] mt-1 whitespace-nowrap truncate">AE MSE: --</div>
+                </div>
               </div>
             </div>
 
             <!-- Top-3 Bars -->
             <div class="mb-6">
               <div class="text-[0.5625rem] font-mono-custom text-[#5A5E63] uppercase tracking-[0.18em] mb-2">Top-3 Softmax Distribution</div>
-              <div id="top3-bars" class="space-y-2"></div>
+              <div id="top3-bars" class="space-y-2 min-h-[7.25rem]"></div>
             </div>
 
             <!-- Message Buffer & Emergency Controls -->
@@ -680,13 +682,16 @@
       document.getElementById('out-fis').textContent = `${data.fuzzy_score.toFixed(2)} (${data.fuzzy_decision})`;
       document.getElementById('out-mse').textContent = `AE MSE: ${data.mse.toFixed(4)} / ${data.threshold.toFixed(4)}`;
 
-      document.getElementById('top3-bars').innerHTML = data.top3.map(t => `
+      const bars = (data.top3 && data.top3.length)
+        ? data.top3
+        : [{ label: '--', prob: 0 }, { label: '--', prob: 0 }, { label: '--', prob: 0 }];
+      document.getElementById('top3-bars').innerHTML = bars.map(t => `
         <div>
           <div class="flex justify-between text-[0.6875rem] font-mono-custom mb-1">
-            <span>${t.label}</span><span>${(t.prob * 100).toFixed(1)}%</span>
+            <span>${t.label}</span><span class="tabular-nums">${(t.prob * 100).toFixed(1)}%</span>
           </div>
           <div class="w-full h-1.5 bg-white/10">
-            <div class="h-full bg-[#E8EDF2]" style="width:${(t.prob * 100).toFixed(1)}%"></div>
+            <div class="h-full bg-[#E8EDF2] transition-all duration-150" style="width:${(t.prob * 100).toFixed(1)}%"></div>
           </div>
         </div>
       `).join('');
