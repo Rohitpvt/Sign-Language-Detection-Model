@@ -162,6 +162,28 @@ def _format_top3(probs: np.ndarray) -> list[dict]:
     return [{"label": CLASS_NAMES[i], "prob": round(float(probs[i]), 4)} for i in top3_idx]
 
 
+def _composite_gradcam_on_frame(
+    base_rgb: np.ndarray,
+    gradcam_rgb: np.ndarray,
+    bbox: tuple[int, int, int, int] | None,
+    alpha: float = 1.0,
+) -> np.ndarray:
+    """Place cropped Grad-CAM heatmap back into its original frame bbox so live view never zooms."""
+    out = base_rgb.copy()
+    h, w = out.shape[:2]
+    x1, y1, x2, y2 = bbox if bbox is not None else (0, 0, w, h)
+    x1, y1 = max(0, x1), max(0, y1)
+    x2, y2 = min(w, x2), min(h, y2)
+    if x2 <= x1 or y2 <= y1:
+        return out
+    patch = cv2.resize(gradcam_rgb, (x2 - x1, y2 - y1))
+    if alpha >= 1.0:
+        out[y1:y2, x1:x2] = patch
+    else:
+        out[y1:y2, x1:x2] = cv2.addWeighted(out[y1:y2, x1:x2], 1.0 - alpha, patch, alpha, 0)
+    return out
+
+
 @app.post("/api/predict")
 async def api_predict(
     file: UploadFile | None = File(default=None),
@@ -228,7 +250,8 @@ async def api_predict(
     }
     if with_gradcam and not is_ood:
         gradcam_rgb, _ = compute_gradcam(MODEL, res["crop_pil"], res["pred_idx"], DEVICE)
-        resp["gradcam_b64"] = _np_to_b64(gradcam_rgb)
+        full_rgb = np.array(pil_img.convert("RGB"), dtype=np.uint8)
+        resp["gradcam_b64"] = _np_to_b64(_composite_gradcam_on_frame(full_rgb, gradcam_rgb, res.get("bbox")))
     if with_skeleton and res["skeleton_rgb"] is not None:
         resp["skeleton_b64"] = _np_to_b64(res["skeleton_rgb"])
     return resp
@@ -405,7 +428,7 @@ def video_feed(cam_index: int = 0, enable_ood: bool = True, with_gradcam: bool =
                     vis_rgb = res["skeleton_rgb"]
                     if with_gradcam:
                         gcam_rgb, _ = compute_gradcam(MODEL, res["crop_pil"], pred_idx, DEVICE)
-                        vis_rgb = cv2.addWeighted(vis_rgb, 0.65, cv2.resize(gcam_rgb, (vis_rgb.shape[1], vis_rgb.shape[0])), 0.35, 0)
+                        vis_rgb = _composite_gradcam_on_frame(vis_rgb, gcam_rgb, res.get("bbox"), alpha=0.45)
 
                     SERVER_LIVE_STATE.update({
                         "pred_label": pred_label,

@@ -115,7 +115,7 @@ class TestServerAPI(unittest.TestCase):
                 sample_name=fname,
                 streak_ratio=1.0,
                 enable_ood=True,
-                with_gradcam=False,
+                with_gradcam=True,
                 with_skeleton=False,
                 require_hands=False,
             )
@@ -123,6 +123,16 @@ class TestServerAPI(unittest.TestCase):
         self.assertIn("pred_label", body)
         self.assertEqual(len(body["top3"]), 3)
         self.assertIn(body["fuzzy_decision"], {"AUTO_APPEND", "HOLD_VERIFY", "REJECT"})
+        if not body["is_ood"]:
+            self.assertIn("gradcam_b64", body)
+
+    def test_composite_gradcam_preserves_full_frame_no_zoom(self):
+        base = np.zeros((224, 224, 3), dtype=np.uint8)
+        patch = np.full((64, 64, 3), 200, dtype=np.uint8)
+        out = server._composite_gradcam_on_frame(base, patch, bbox=(50, 60, 150, 160), alpha=1.0)
+        self.assertEqual(out.shape, (224, 224, 3))
+        self.assertEqual(int(out[10, 10].sum()), 0)
+        self.assertEqual(int(out[100, 100, 0]), 200)
 
     def test_emergency_and_text_to_isl(self):
         em = asyncio.run(server.api_emergency(message="HELP", api_key=None))

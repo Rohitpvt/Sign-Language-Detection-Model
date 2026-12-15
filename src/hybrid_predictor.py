@@ -115,6 +115,7 @@ def predict_hybrid(
         "probs": probs,
         "pred_idx": pred_idx,
         "crop_pil": crop_pil,
+        "bbox": bbox,
         "lm_vec": lm_vec,
         "skeleton_rgb": skeleton_rgb,
     }
