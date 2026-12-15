@@ -2,7 +2,7 @@
   "device": "cuda",
   "training_seconds": 468.39,
   "best_val_accuracy": 0.9975,
-  "test_accuracy": 0.9938,
+  "test_accuracy": 0.9957,
   "test_loss": 0.3757,
   "macro_f1": 0.9938,
   "weighted_f1": 0.9938,
