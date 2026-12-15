@@ -2,7 +2,6 @@
 
 import json
 import time
-from pathlib import Path
 
 import matplotlib.pyplot as plt
 import numpy as np
@@ -14,12 +13,9 @@ from torch.utils.data import DataLoader
 from torchvision import datasets, models, transforms
 from tqdm import tqdm
 
-PROJECT_ROOT = Path(__file__).resolve().parent.parent
-DATA_DIR = PROJECT_ROOT / "data" / "unified_dataset"
-MODEL_DIR = PROJECT_ROOT / "models"
-OUTPUT_DIR = PROJECT_ROOT / "outputs"
+from config import DATA_DIR, IMAGENET_MEAN, IMAGENET_STD, IMG_SIZE, MODEL_DIR, OUTPUT_DIR
+from models_def import build_mobilenetv2
 
-IMG_SIZE = 224
 BATCH_SIZE = 64
 HEAD_EPOCHS = 2
 FINETUNE_EPOCHS = 5
@@ -33,9 +29,6 @@ def set_seed(seed: int) -> None:
 
 
 def get_dataloaders():
-    imagenet_mean = [0.485, 0.456, 0.406]
-    imagenet_std = [0.229, 0.224, 0.225]
-
     train_tf = transforms.Compose([
         transforms.RandomResizedCrop(IMG_SIZE, scale=(0.75, 1.0)),
         transforms.RandomAffine(degrees=20, translate=(0.12, 0.12), scale=(0.8, 1.15), shear=10),
@@ -45,13 +38,13 @@ def get_dataloaders():
         transforms.RandomGrayscale(p=0.1),
         transforms.RandomApply([transforms.GaussianBlur(kernel_size=3)], p=0.2),
         transforms.ToTensor(),
-        transforms.Normalize(imagenet_mean, imagenet_std),
+        transforms.Normalize(IMAGENET_MEAN, IMAGENET_STD),
         transforms.RandomErasing(p=0.25, scale=(0.02, 0.12)),
     ])
     eval_tf = transforms.Compose([
         transforms.Resize((IMG_SIZE, IMG_SIZE)),
         transforms.ToTensor(),
-        transforms.Normalize(imagenet_mean, imagenet_std),
+        transforms.Normalize(IMAGENET_MEAN, IMAGENET_STD),
     ])
 
     train_ds = datasets.ImageFolder(DATA_DIR / "train", transform=train_tf)
@@ -67,15 +60,12 @@ def get_dataloaders():
 
 
 def build_model(num_classes: int) -> nn.Module:
-    model = models.mobilenet_v2(weights=models.MobileNet_V2_Weights.IMAGENET1K_V2)
-    for param in model.features.parameters():
-        param.requires_grad = False
-    in_features = model.classifier[1].in_features
-    model.classifier = nn.Sequential(
-        nn.Dropout(p=0.3),
-        nn.Linear(in_features, num_classes),
+    return build_mobilenetv2(
+        num_classes,
+        dropout=0.3,
+        weights=models.MobileNet_V2_Weights.IMAGENET1K_V2,
+        freeze_backbone=True,
     )
-    return model
 
 
 def run_epoch(model, loader, criterion, optimizer, device, train: bool):

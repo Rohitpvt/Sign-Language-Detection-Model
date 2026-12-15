@@ -1,45 +1,35 @@
 """Polish-train MobileNetV2 on unified ISL+ASL dataset and evaluate Hybrid Ensemble."""
 
 import json
-import time
-from pathlib import Path
 
-import numpy as np
 import torch
 import torch.nn as nn
 from torch.utils.data import DataLoader
-from torchvision import datasets, models, transforms
+from torchvision import datasets, transforms
 from tqdm import tqdm
 
-from hybrid_predictor import load_landmark_mlp, predict_hybrid
-from landmark_utils import create_hand_landmarker
+from config import DATA_DIR, IMAGENET_MEAN, IMAGENET_STD, IMG_SIZE, MODEL_PATH, OUTPUT_DIR, load_class_names
+from models_def import build_mobilenetv2
 
-PROJECT_ROOT = Path(__file__).resolve().parent.parent
-DATA_DIR = PROJECT_ROOT / "data" / "unified_dataset"
-MODEL_DIR = PROJECT_ROOT / "models"
-OUTPUT_DIR = PROJECT_ROOT / "outputs"
-
-IMG_SIZE = 224
 BATCH_SIZE = 64
 POLISH_EPOCHS = 8
 
 
 def main():
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
-    class_names = json.loads((MODEL_DIR / "class_names.json").read_text(encoding="utf-8"))
+    class_names = load_class_names()
 
-    mean, std = [0.485, 0.456, 0.406], [0.229, 0.224, 0.225]
     train_tf = transforms.Compose([
         transforms.RandomResizedCrop(IMG_SIZE, scale=(0.82, 1.0)),
         transforms.RandomAffine(degrees=12, translate=(0.08, 0.08), scale=(0.9, 1.1)),
         transforms.ColorJitter(brightness=0.25, contrast=0.25, saturation=0.2),
         transforms.ToTensor(),
-        transforms.Normalize(mean, std),
+        transforms.Normalize(IMAGENET_MEAN, IMAGENET_STD),
     ])
     eval_tf = transforms.Compose([
         transforms.Resize((IMG_SIZE, IMG_SIZE)),
         transforms.ToTensor(),
-        transforms.Normalize(mean, std),
+        transforms.Normalize(IMAGENET_MEAN, IMAGENET_STD),
     ])
 
     train_ds = datasets.ImageFolder(DATA_DIR / "train", transform=train_tf)
@@ -51,9 +41,8 @@ def main():
     val_loader = DataLoader(val_ds, batch_size=BATCH_SIZE, shuffle=False, num_workers=4, pin_memory=pin, persistent_workers=True)
     test_loader = DataLoader(test_ds, batch_size=BATCH_SIZE, shuffle=False, num_workers=4, pin_memory=pin, persistent_workers=True)
 
-    model = models.mobilenet_v2(weights=None)
-    model.classifier = nn.Sequential(nn.Dropout(0.25), nn.Linear(model.classifier[1].in_features, len(class_names)))
-    model.load_state_dict(torch.load(MODEL_DIR / "mobilenetv2_isl.pth", map_location=device, weights_only=True))
+    model = build_mobilenetv2(len(class_names), dropout=0.25, weights=None)
+    model.load_state_dict(torch.load(MODEL_PATH, map_location=device, weights_only=True))
     model = model.to(device)
 
     for p in model.parameters():
@@ -115,9 +104,8 @@ def main():
 
     te_acc = te_ok / te_tot
     print(f"Polished MobileNetV2 Test Accuracy: {te_ok}/{te_tot} ({100*te_acc:.2f}%)")
-    torch.save(best_state, MODEL_DIR / "mobilenetv2_isl.pth")
+    torch.save(best_state, MODEL_PATH)
 
-    # Update metrics.json
     metrics_path = OUTPUT_DIR / "metrics.json"
     metrics = json.loads(metrics_path.read_text(encoding="utf-8")) if metrics_path.exists() else {}
     metrics["best_val_accuracy"] = round(best_val_acc, 4)

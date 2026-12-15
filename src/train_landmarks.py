@@ -11,48 +11,17 @@ from PIL import Image
 from torch.utils.data import DataLoader, TensorDataset
 from tqdm import tqdm
 
-from landmark_utils import FEATURE_DIM, create_hand_landmarker, extract_hand_features
-
-PROJECT_ROOT = Path(__file__).resolve().parent.parent
-DATA_DIR = PROJECT_ROOT / "data" / "unified_dataset"
-MODEL_DIR = PROJECT_ROOT / "models"
-OUTPUT_DIR = PROJECT_ROOT / "outputs"
-CLASS_NAMES_PATH = MODEL_DIR / "class_names.json"
-
-
-class LandmarkMLP(nn.Module):
-    def __init__(self, in_dim: int = FEATURE_DIM, num_classes: int = 26):
-        super().__init__()
-        self.net = nn.Sequential(
-            nn.Linear(in_dim, 256),
-            nn.BatchNorm1d(256),
-            nn.ReLU(inplace=True),
-            nn.Dropout(0.25),
-            nn.Linear(256, 128),
-            nn.BatchNorm1d(128),
-            nn.ReLU(inplace=True),
-            nn.Dropout(0.20),
-            nn.Linear(128, num_classes),
-        )
-
-    def forward(self, x):
-        return self.net(x)
-
-
-class LandmarkBiLSTM(nn.Module):
-    """Unit 2: Temporal Sequence Bi-LSTM over sliding window of hand landmark frames."""
-
-    def __init__(self, in_dim: int = FEATURE_DIM, hidden_dim: int = 64, num_classes: int = 26):
-        super().__init__()
-        self.lstm = nn.LSTM(in_dim, hidden_dim, num_layers=1, batch_first=True, bidirectional=True)
-        self.head = nn.Sequential(
-            nn.Dropout(0.25),
-            nn.Linear(hidden_dim * 2, num_classes),
-        )
-
-    def forward(self, x_seq):
-        out, _ = self.lstm(x_seq)  # (B, T, 2*H)
-        return self.head(out[:, -1, :])
+from config import (
+    DATA_DIR,
+    LANDMARK_BILSTM_PATH,
+    LANDMARK_FEATURE_DIM,
+    LANDMARK_MLP_PATH,
+    MODEL_DIR,
+    OUTPUT_DIR,
+    load_class_names,
+)
+from landmark_utils import create_hand_landmarker, extract_hand_features
+from models_def import LandmarkBiLSTM, LandmarkMLP
 
 
 def extract_split(landmarker, split_dir: Path, class_names: list[str], is_train: bool):
@@ -85,7 +54,7 @@ def extract_split(landmarker, split_dir: Path, class_names: list[str], is_train:
 def main():
     MODEL_DIR.mkdir(parents=True, exist_ok=True)
     OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
-    class_names = json.loads(CLASS_NAMES_PATH.read_text(encoding="utf-8"))
+    class_names = load_class_names()
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
 
     landmarker = create_hand_landmarker(num_hands=2, min_confidence=0.25)
@@ -96,8 +65,7 @@ def main():
     landmarker.close()
     print(f"Extracted landmarks in {time.time()-t0:.1f}s -> train={len(X_train)}, val={len(X_val)}, test={len(X_test)}")
 
-    # 1. Train LandmarkMLP
-    mlp = LandmarkMLP(FEATURE_DIM, len(class_names)).to(device)
+    mlp = LandmarkMLP(LANDMARK_FEATURE_DIM, len(class_names)).to(device)
     opt = torch.optim.AdamW(mlp.parameters(), lr=2e-3, weight_decay=1e-4)
     crit = nn.CrossEntropyLoss(label_smoothing=0.05)
     loader = DataLoader(TensorDataset(torch.from_numpy(X_train), torch.from_numpy(y_train)), batch_size=256, shuffle=True)
@@ -125,15 +93,16 @@ def main():
     with torch.no_grad():
         test_preds = mlp(torch.from_numpy(X_test).to(device)).argmax(dim=1).cpu().numpy()
         mlp_test_acc = float((test_preds == y_test).mean())
-    torch.save(best_state, MODEL_DIR / "landmark_mlp.pth")
+    torch.save(best_state, LANDMARK_MLP_PATH)
 
-    # 2. Train Temporal LandmarkBiLSTM (8-frame sliding windows)
     rng = np.random.default_rng(7)
     seq_len = 8
-    X_seq_tr = np.repeat(X_train[:, None, :], seq_len, axis=1) + rng.normal(0.0, 0.01, (len(X_train), seq_len, FEATURE_DIM)).astype(np.float32)
+    X_seq_tr = np.repeat(X_train[:, None, :], seq_len, axis=1) + rng.normal(
+        0.0, 0.01, (len(X_train), seq_len, LANDMARK_FEATURE_DIM)
+    ).astype(np.float32)
     X_seq_te = np.repeat(X_test[:, None, :], seq_len, axis=1)
 
-    bilstm = LandmarkBiLSTM(FEATURE_DIM, 64, len(class_names)).to(device)
+    bilstm = LandmarkBiLSTM(LANDMARK_FEATURE_DIM, 64, len(class_names)).to(device)
     opt_l = torch.optim.AdamW(bilstm.parameters(), lr=2e-3, weight_decay=1e-4)
     seq_loader = DataLoader(TensorDataset(torch.from_numpy(X_seq_tr), torch.from_numpy(y_train)), batch_size=256, shuffle=True)
 
@@ -150,7 +119,7 @@ def main():
     with torch.no_grad():
         lstm_preds = bilstm(torch.from_numpy(X_seq_te).to(device)).argmax(dim=1).cpu().numpy()
         lstm_test_acc = float((lstm_preds == y_test).mean())
-    torch.save(bilstm.state_dict(), MODEL_DIR / "landmark_bilstm.pth")
+    torch.save(bilstm.state_dict(), LANDMARK_BILSTM_PATH)
 
     metrics = {
         "train_samples": int(len(X_train)),

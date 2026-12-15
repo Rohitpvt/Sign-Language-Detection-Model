@@ -1,11 +1,11 @@
 """Generate XAI report snapshots (Grad-CAM, LIME, SHAP, Faithfulness, and t-SNE)."""
 
 import json
-from pathlib import Path
 import matplotlib.pyplot as plt
 import torch
 from PIL import Image
 
+from config import CLASS_NAMES_PATH, MODEL_PATH, OUTPUT_DIR, TEST_DIR
 from xai_utils import (
     compute_gradcam,
     compute_lime_explanation,
@@ -16,19 +16,12 @@ from xai_utils import (
     predict_pil,
 )
 
-PROJECT_ROOT = Path(__file__).resolve().parent.parent
-DATA_DIR = PROJECT_ROOT / "data" / "unified_dataset" / "test"
-MODEL_PATH = PROJECT_ROOT / "models" / "mobilenetv2_isl.pth"
-CLASS_NAMES_PATH = PROJECT_ROOT / "models" / "class_names.json"
-OUTPUT_DIR = PROJECT_ROOT / "outputs"
-
 
 def main():
     OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
     model, class_names = load_isl_model(MODEL_PATH, CLASS_NAMES_PATH, device)
 
-    # 1. t-SNE Latent Space plot (Unit 2)
     generate_tsne_plot(
         OUTPUT_DIR / "test_embeddings.npz",
         CLASS_NAMES_PATH,
@@ -36,13 +29,12 @@ def main():
     )
     print("Saved tsne_latent_space.png")
 
-    # 2. Grad-CAM + LIME + SHAP + Faithfulness for emergency keyword "H-E-L-P"
     sample_letters = ["H", "E", "L", "P"]
     fig, axes = plt.subplots(len(sample_letters), 4, figsize=(13.5, 13))
     faithfulness_scores = {}
 
     for row, letter in enumerate(sample_letters):
-        img_path = sorted((DATA_DIR / letter).iterdir())[0]
+        img_path = sorted((TEST_DIR / letter).iterdir())[0]
         pil_img = Image.open(img_path).convert("RGB")
         pred_label, conf, _, pred_idx = predict_pil(model, pil_img, class_names, device)
         gradcam_rgb, cam_map = compute_gradcam(model, pil_img, pred_idx, device)

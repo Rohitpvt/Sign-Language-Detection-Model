@@ -1,4 +1,4 @@
-"""Explainable AI utilities: Grad-CAM, LIME, and t-SNE latent space visualization."""
+"""Explainable AI utilities: Grad-CAM, LIME, SHAP, Faithfulness, t-SNE, and Autoencoder OOD."""
 
 import json
 from pathlib import Path
@@ -13,11 +13,10 @@ from lime import lime_image
 from PIL import Image
 from skimage.segmentation import mark_boundaries
 from sklearn.manifold import TSNE
-from torchvision import models, transforms
+from torchvision import transforms
 
-IMG_SIZE = 224
-IMAGENET_MEAN = [0.485, 0.456, 0.406]
-IMAGENET_STD = [0.229, 0.224, 0.225]
+from config import IMAGENET_MEAN, IMAGENET_STD, IMG_SIZE, load_class_names
+from models_def import GestureAutoencoder, build_mobilenetv2
 
 EVAL_TRANSFORM = transforms.Compose([
     transforms.Resize((IMG_SIZE, IMG_SIZE)),
@@ -27,13 +26,8 @@ EVAL_TRANSFORM = transforms.Compose([
 
 
 def load_isl_model(model_path: Path, class_names_path: Path, device: torch.device):
-    class_names = json.loads(class_names_path.read_text(encoding="utf-8"))
-    model = models.mobilenet_v2(weights=None)
-    in_features = model.classifier[1].in_features
-    model.classifier = nn.Sequential(
-        nn.Dropout(p=0.3),
-        nn.Linear(in_features, len(class_names)),
-    )
+    class_names = load_class_names(class_names_path)
+    model = build_mobilenetv2(len(class_names), dropout=0.3, weights=None)
     state = torch.load(model_path, map_location=device, weights_only=True)
     model.load_state_dict(state)
     model.to(device).eval()
@@ -44,8 +38,7 @@ def predict_pil(model: nn.Module, pil_img: Image.Image, class_names: list[str], 
     rgb_img = pil_img.convert("RGB")
     tensor = EVAL_TRANSFORM(rgb_img).unsqueeze(0).to(device)
     with torch.no_grad():
-        logits = model(tensor)
-        probs = torch.softmax(logits, dim=1)[0].cpu().numpy()
+        probs = torch.softmax(model(tensor), dim=1)[0].cpu().numpy()
     top_idx = int(np.argmax(probs))
     return class_names[top_idx], float(probs[top_idx]), probs, top_idx
 
@@ -57,9 +50,7 @@ def compute_gradcam(
     device: torch.device,
 ) -> tuple[np.ndarray, np.ndarray]:
     """Compute Grad-CAM on the final convolutional block of MobileNetV2."""
-    activations = []
-    gradients = []
-
+    activations, gradients = [], []
     target_layer = model.features[-1]
     fwd_handle = target_layer.register_forward_hook(lambda m, inp, out: activations.append(out))
     bwd_handle = target_layer.register_full_backward_hook(lambda m, gin, gout: gradients.append(gout[0]))
@@ -69,11 +60,10 @@ def compute_gradcam(
         tensor = EVAL_TRANSFORM(rgb_img).unsqueeze(0).to(device)
         model.zero_grad()
         logits = model(tensor)
-        score = logits[0, target_class_idx]
-        score.backward()
+        logits[0, target_class_idx].backward()
 
-        act = activations[0].detach()[0]  # (C, H, W)
-        grad = gradients[0].detach()[0]   # (C, H, W)
+        act = activations[0].detach()[0]
+        grad = gradients[0].detach()[0]
         weights = grad.mean(dim=(1, 2), keepdim=True)
         cam = torch.relu((weights * act).sum(dim=0)).cpu().numpy()
         if cam.max() > 0:
@@ -82,8 +72,7 @@ def compute_gradcam(
 
         heatmap_bgr = cv2.applyColorMap(np.uint8(255 * cam_resized), cv2.COLORMAP_JET)
         heatmap_rgb = cv2.cvtColor(heatmap_bgr, cv2.COLOR_BGR2RGB)
-        orig_np = np.array(rgb_img, dtype=np.uint8)
-        overlay = cv2.addWeighted(orig_np, 0.55, heatmap_rgb, 0.45, 0)
+        overlay = cv2.addWeighted(np.array(rgb_img, dtype=np.uint8), 0.55, heatmap_rgb, 0.45, 0)
         return overlay, cam_resized
     finally:
         fwd_handle.remove()
@@ -104,9 +93,7 @@ def compute_lime_explanation(
     def batch_predict(images: np.ndarray) -> np.ndarray:
         tensors = torch.stack([EVAL_TRANSFORM(Image.fromarray(im.astype(np.uint8))) for im in images])
         with torch.no_grad():
-            logits = model(tensors.to(device))
-            probs = torch.softmax(logits, dim=1).cpu().numpy()
-        return probs
+            return torch.softmax(model(tensors.to(device)), dim=1).cpu().numpy()
 
     explainer = lime_image.LimeImageExplainer(random_state=42)
     explanation = explainer.explain_instance(
@@ -131,28 +118,20 @@ def compute_lime_explanation(
 def generate_tsne_plot(embeddings_npz: Path, class_names_path: Path, out_path: Path) -> None:
     """Project 1280-D MobileNetV2 test embeddings into 2D using t-SNE."""
     data = np.load(embeddings_npz)
-    embeds = data["embeddings"]
-    labels = data["labels"]
-    class_names = json.loads(class_names_path.read_text(encoding="utf-8"))
+    embeds, labels = data["embeddings"], data["labels"]
+    class_names = load_class_names(class_names_path)
 
-    tsne = TSNE(n_components=2, perplexity=30, random_state=42, init="pca", learning_rate="auto")
-    coords = tsne.fit_transform(embeds)
-
+    coords = TSNE(n_components=2, perplexity=30, random_state=42, init="pca", learning_rate="auto").fit_transform(embeds)
     fig, ax = plt.subplots(figsize=(11, 8.5))
     cmap = plt.get_cmap("tab20", len(class_names))
     for idx, cls in enumerate(class_names):
         mask = labels == idx
-        ax.scatter(
-            coords[mask, 0],
-            coords[mask, 1],
-            s=14,
-            alpha=0.75,
-            color=cmap(idx),
-            label=cls,
-        )
+        ax.scatter(coords[mask, 0], coords[mask, 1], s=14, alpha=0.75, color=cmap(idx), label=cls)
         cx, cy = coords[mask, 0].mean(), coords[mask, 1].mean()
-        ax.text(cx, cy, cls, fontsize=9, fontweight="bold", ha="center", va="center",
-                bbox=dict(boxstyle="round,pad=0.15", facecolor="white", alpha=0.7, edgecolor="none"))
+        ax.text(
+            cx, cy, cls, fontsize=9, fontweight="bold", ha="center", va="center",
+            bbox=dict(boxstyle="round,pad=0.15", facecolor="white", alpha=0.7, edgecolor="none"),
+        )
 
     ax.set_title("t-SNE Latent Space of MobileNetV2 ISL Embeddings (Test Set)")
     ax.set_xlabel("t-SNE Dimension 1")
@@ -178,14 +157,13 @@ def compute_shap_explanation(
     def predict_fn(images: np.ndarray) -> np.ndarray:
         tensors = torch.stack([EVAL_TRANSFORM(Image.fromarray(im.astype(np.uint8))) for im in images])
         with torch.no_grad():
-            probs = torch.softmax(model(tensors.to(device)), dim=1).cpu().numpy()
-        return probs
+            return torch.softmax(model(tensors.to(device)), dim=1).cpu().numpy()
 
     masker = shap.maskers.Image("blur(32,32)", img_np.shape)
     explainer = shap.PartitionExplainer(predict_fn, masker)
     shap_values = explainer(img_np[np.newaxis, ...], max_evals=max_evals, outputs=[target_class_idx])
 
-    vals = shap_values.values[0, ..., 0]  # (H, W, C)
+    vals = shap_values.values[0, ..., 0]
     attr = np.maximum(vals.sum(axis=-1), 0.0)
     if attr.max() > 0:
         attr = attr / attr.max()
@@ -202,26 +180,21 @@ def evaluate_xai_faithfulness(
     device: torch.device,
     top_pct: float = 0.20,
 ) -> dict:
-    """
-    Unit 3 Faithfulness Evaluation (Deletion Drop):
-    Mask the top `top_pct` most salient Grad-CAM pixels and measure confidence drop.
-    """
+    """Measure confidence drop after masking the top salient Grad-CAM pixels."""
     rgb_img = pil_img.convert("RGB").resize((IMG_SIZE, IMG_SIZE))
     orig_np = np.array(rgb_img, dtype=np.uint8)
 
     with torch.no_grad():
-        t_orig = EVAL_TRANSFORM(rgb_img).unsqueeze(0).to(device)
-        conf_orig = float(torch.softmax(model(t_orig), dim=1)[0, target_class_idx].item())
+        conf_orig = float(torch.softmax(model(EVAL_TRANSFORM(rgb_img).unsqueeze(0).to(device)), dim=1)[0, target_class_idx].item())
 
     thresh = np.quantile(cam_map, 1.0 - top_pct)
-    mask = cam_map >= thresh
     masked_np = orig_np.copy()
-    mean_color = orig_np.mean(axis=(0, 1)).astype(np.uint8)
-    masked_np[mask] = mean_color
+    masked_np[cam_map >= thresh] = orig_np.mean(axis=(0, 1)).astype(np.uint8)
 
     with torch.no_grad():
-        t_masked = EVAL_TRANSFORM(Image.fromarray(masked_np)).unsqueeze(0).to(device)
-        conf_masked = float(torch.softmax(model(t_masked), dim=1)[0, target_class_idx].item())
+        conf_masked = float(
+            torch.softmax(model(EVAL_TRANSFORM(Image.fromarray(masked_np)).unsqueeze(0).to(device)), dim=1)[0, target_class_idx].item()
+        )
 
     return {
         "conf_original": round(conf_orig, 4),
@@ -231,9 +204,6 @@ def evaluate_xai_faithfulness(
 
 
 def load_autoencoder_ood(ae_path: Path, cfg_path: Path, device: torch.device):
-    """Load trained Convolutional Autoencoder and OOD threshold config."""
-    from train_autoencoder import GestureAutoencoder
-
     cfg = json.loads(cfg_path.read_text(encoding="utf-8"))
     ae = GestureAutoencoder(latent_dim=32).to(device)
     ae.load_state_dict(torch.load(ae_path, map_location=device, weights_only=True))
@@ -242,12 +212,10 @@ def load_autoencoder_ood(ae_path: Path, cfg_path: Path, device: torch.device):
 
 
 def check_ood_gesture(ae: nn.Module, cfg: dict, pil_img: Image.Image, device: torch.device) -> tuple[bool, float, float]:
-    """Return (is_ood, recon_mse, ood_threshold) for an input image."""
     size = int(cfg["ae_size"])
     tf = transforms.Compose([transforms.Resize((size, size)), transforms.ToTensor()])
     t = tf(pil_img.convert("RGB")).unsqueeze(0).to(device)
     with torch.no_grad():
-        recon = ae(t)
-        mse = float(((recon - t) ** 2).mean().item())
+        mse = float(((ae(t) - t) ** 2).mean().item())
     threshold = float(cfg["ood_threshold"])
     return mse > threshold, mse, threshold

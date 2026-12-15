@@ -2,7 +2,6 @@
 
 import json
 import time
-from pathlib import Path
 
 import matplotlib.pyplot as plt
 import numpy as np
@@ -13,29 +12,25 @@ from torch.utils.data import DataLoader
 from torchvision import datasets, models, transforms
 from tqdm import tqdm
 
-PROJECT_ROOT = Path(__file__).resolve().parent.parent
-DATA_DIR = PROJECT_ROOT / "data" / "unified_dataset"
-MODEL_DIR = PROJECT_ROOT / "models"
-OUTPUT_DIR = PROJECT_ROOT / "outputs"
+from config import DATA_DIR, IMAGENET_MEAN, IMAGENET_STD, IMG_SIZE, MODEL_PATH, OUTPUT_DIR
+from models_def import build_mobilenetv2
 
-IMG_SIZE = 224
 BATCH_SIZE = 64
 SEED = 42
 
 
 def get_loaders():
-    mean, std = [0.485, 0.456, 0.406], [0.229, 0.224, 0.225]
     train_tf = transforms.Compose([
         transforms.RandomResizedCrop(IMG_SIZE, scale=(0.8, 1.0)),
         transforms.RandomAffine(degrees=15, translate=(0.1, 0.1), scale=(0.85, 1.1)),
         transforms.ColorJitter(brightness=0.3, contrast=0.3, saturation=0.2),
         transforms.ToTensor(),
-        transforms.Normalize(mean, std),
+        transforms.Normalize(IMAGENET_MEAN, IMAGENET_STD),
     ])
     eval_tf = transforms.Compose([
         transforms.Resize((IMG_SIZE, IMG_SIZE)),
         transforms.ToTensor(),
-        transforms.Normalize(mean, std),
+        transforms.Normalize(IMAGENET_MEAN, IMAGENET_STD),
     ])
     train_ds = datasets.ImageFolder(DATA_DIR / "train", transform=train_tf)
     test_ds = datasets.ImageFolder(DATA_DIR / "test", transform=eval_tf)
@@ -51,7 +46,6 @@ def train_and_eval(arch_name: str, model: nn.Module, unfreeze_fn, train_loader, 
     use_amp = device.type == "cuda"
 
     if not skip_train:
-        # Stage 1: Head (1 epoch)
         opt = torch.optim.AdamW(filter(lambda p: p.requires_grad, model.parameters()), lr=1e-3, weight_decay=1e-4)
         model.train()
         for imgs, labels in tqdm(train_loader, desc=f"{arch_name} Head", leave=False):
@@ -62,7 +56,6 @@ def train_and_eval(arch_name: str, model: nn.Module, unfreeze_fn, train_loader, 
             loss.backward()
             opt.step()
 
-        # Stage 2: Fine-tune (2 epochs)
         unfreeze_fn(model)
         opt = torch.optim.AdamW(filter(lambda p: p.requires_grad, model.parameters()), lr=2e-4, weight_decay=1e-4)
         for ep in range(2):
@@ -75,7 +68,6 @@ def train_and_eval(arch_name: str, model: nn.Module, unfreeze_fn, train_loader, 
                 loss.backward()
                 opt.step()
 
-    # Evaluate accuracy & macro F1
     model.eval()
     y_true, y_pred = [], []
     with torch.no_grad():
@@ -90,7 +82,6 @@ def train_and_eval(arch_name: str, model: nn.Module, unfreeze_fn, train_loader, 
     macro_f1 = float(f1_score(y_true, y_pred, average="macro"))
     params_m = round(sum(p.numel() for p in model.parameters()) / 1e6, 2)
 
-    # Measure single-image inference latency (webcam FPS)
     dummy = torch.randn(1, 3, IMG_SIZE, IMG_SIZE, device=device)
     for _ in range(10):
         with torch.no_grad():
@@ -125,13 +116,10 @@ def main():
 
     results = []
 
-    # 1. Existing trained MobileNetV2
-    mnet = models.mobilenet_v2(weights=None)
-    mnet.classifier = nn.Sequential(nn.Dropout(0.3), nn.Linear(mnet.classifier[1].in_features, num_classes))
-    mnet.load_state_dict(torch.load(MODEL_DIR / "mobilenetv2_isl.pth", map_location=device, weights_only=True))
+    mnet = build_mobilenetv2(num_classes, dropout=0.3, weights=None)
+    mnet.load_state_dict(torch.load(MODEL_PATH, map_location=device, weights_only=True))
     results.append(train_and_eval("MobileNetV2", mnet, lambda m: None, train_loader, test_loader, device, skip_train=True))
 
-    # 2. EfficientNet-B0
     eff = models.efficientnet_b0(weights=models.EfficientNet_B0_Weights.IMAGENET1K_V1)
     for p in eff.features.parameters():
         p.requires_grad = False
@@ -145,7 +133,6 @@ def main():
         device,
     ))
 
-    # 3. ResNet50
     res = models.resnet50(weights=models.ResNet50_Weights.IMAGENET1K_V2)
     for p in res.parameters():
         p.requires_grad = False
@@ -161,7 +148,6 @@ def main():
 
     (OUTPUT_DIR / "benchmark_results.json").write_text(json.dumps(results, indent=2), encoding="utf-8")
 
-    # Plot benchmark comparison
     names = [r["architecture"] for r in results]
     accs = [r["test_accuracy"] * 100 for r in results]
     fps_vals = [r["webcam_fps"] for r in results]

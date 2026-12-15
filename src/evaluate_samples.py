@@ -1,19 +1,12 @@
 """Evaluate MobileNetV2 across all 26 ISL classes and stress-test with lighting/rotation perturbations."""
 
-import json
 import random
-from pathlib import Path
 
 import torch
 from PIL import Image, ImageEnhance
-from torchvision import transforms
 
+from config import CLASS_NAMES_PATH, MODEL_PATH, TEST_DIR
 from xai_utils import load_isl_model, predict_pil
-
-PROJECT_ROOT = Path(__file__).resolve().parent.parent
-TEST_DIR = PROJECT_ROOT / "data" / "unified_dataset" / "test"
-MODEL_PATH = PROJECT_ROOT / "models" / "mobilenetv2_isl.pth"
-CLASS_NAMES_PATH = PROJECT_ROOT / "models" / "class_names.json"
 
 
 def evaluate_split(model, class_names, device):
@@ -78,7 +71,7 @@ def main():
         print(f"  True={cls} | Pred={pred} | Conf={conf*100:6.2f}% | File={fname} [{status}]")
 
     p_total, p_correct, mismatches = evaluate_perturbed(model, class_names, device)
-    print(f"\nPerturbed Test Stress-Check (rotation +/-12 deg, brightness 0.8-1.2x): {p_correct}/{p_total} ({100.0 * p_correct / p_total:.2f}%)")
+    print(f"\nPerturbed Test Stress-Check (rotation +/-18 deg, brightness 0.65-1.35x): {p_correct}/{p_total} ({100.0 * p_correct / p_total:.2f}%)")
     if mismatches:
         print("Mismatches:", mismatches[:10])
 

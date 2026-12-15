@@ -150,6 +150,18 @@ def get_samples(letter: str = "H", limit: int = 12):
     }
 
 
+def _get_landmark_mlp():
+    global LANDMARK_MLP
+    if LANDMARK_MLP is None and LANDMARK_MLP_PATH.exists():
+        LANDMARK_MLP = load_landmark_mlp(LANDMARK_MLP_PATH, len(CLASS_NAMES), DEVICE)
+    return LANDMARK_MLP
+
+
+def _format_top3(probs: np.ndarray) -> list[dict]:
+    top3_idx = np.argsort(probs)[::-1][:3]
+    return [{"label": CLASS_NAMES[i], "prob": round(float(probs[i]), 4)} for i in top3_idx]
+
+
 @app.post("/api/predict")
 async def api_predict(
     file: UploadFile | None = File(default=None),
@@ -161,9 +173,7 @@ async def api_predict(
     with_skeleton: bool = Form(default=False),
     require_hands: bool = Form(default=False),
 ):
-    global LANDMARK_MLP
-    if LANDMARK_MLP is None and LANDMARK_MLP_PATH.exists():
-        LANDMARK_MLP = load_landmark_mlp(LANDMARK_MLP_PATH, len(CLASS_NAMES), DEVICE)
+    landmark_mlp = _get_landmark_mlp()
 
     raw = await file.read() if file is not None else None
     pil_img = _pil_from_request(raw, sample_letter, sample_name)
@@ -174,7 +184,7 @@ async def api_predict(
         CLASS_NAMES,
         DEVICE,
         landmarker=LANDMARKER,
-        landmark_mlp=LANDMARK_MLP,
+        landmark_mlp=landmark_mlp,
         calibration_bank=CALIBRATION_BANK,
         require_hands=require_hands,
         draw_skeleton=with_skeleton,
@@ -201,9 +211,7 @@ async def api_predict(
     if enable_ood and AE_MODEL is not None and res["num_hands"] == 0:
         is_ood, mse, thresh = check_ood_gesture(AE_MODEL, AE_CFG, res["crop_pil"], DEVICE)
 
-    probs = res["probs"]
-    top3_idx = np.argsort(probs)[::-1][:3]
-    top3 = [{"label": CLASS_NAMES[i], "prob": round(float(probs[i]), 4)} for i in top3_idx]
+    top3 = _format_top3(res["probs"])
     fuzzy_score, fuzzy_decision = evaluate_fuzzy_gate(res["confidence"], streak_ratio)
 
     resp = {
@@ -266,7 +274,7 @@ async def api_explain(
 ):
     raw = await file.read() if file is not None else None
     pil_img = _pil_from_request(raw, sample_letter, sample_name)
-    res = predict_hybrid(pil_img, MODEL, CLASS_NAMES, DEVICE, landmarker=LANDMARKER, landmark_mlp=LANDMARK_MLP)
+    res = predict_hybrid(pil_img, MODEL, CLASS_NAMES, DEVICE, landmarker=LANDMARKER, landmark_mlp=_get_landmark_mlp())
     crop_img = res["crop_pil"]
     pred_label, conf, pred_idx = res["pred_label"], res["confidence"], res["pred_idx"]
 
@@ -340,9 +348,8 @@ def video_feed(cam_index: int = 0, enable_ood: bool = True, with_gradcam: bool =
     SERVER_LIVE_STATE["error"] = None
 
     def generate():
-        global _LAST_ROI_PIL, LANDMARK_MLP
-        if LANDMARK_MLP is None and LANDMARK_MLP_PATH.exists():
-            LANDMARK_MLP = load_landmark_mlp(LANDMARK_MLP_PATH, len(CLASS_NAMES), DEVICE)
+        global _LAST_ROI_PIL
+        landmark_mlp = _get_landmark_mlp()
 
         cap = cv2.VideoCapture(cam_index, cv2.CAP_DSHOW)
         if not cap.isOpened():
@@ -368,7 +375,7 @@ def video_feed(cam_index: int = 0, enable_ood: bool = True, with_gradcam: bool =
                     CLASS_NAMES,
                     DEVICE,
                     landmarker=LANDMARKER,
-                    landmark_mlp=LANDMARK_MLP,
+                    landmark_mlp=landmark_mlp,
                     calibration_bank=CALIBRATION_BANK,
                     require_hands=True,
                     draw_skeleton=True,
@@ -391,8 +398,7 @@ def video_feed(cam_index: int = 0, enable_ood: bool = True, with_gradcam: bool =
                     })
                 else:
                     pred_label, conf, probs, pred_idx = res["pred_label"], res["confidence"], res["probs"], res["pred_idx"]
-                    top3_idx = np.argsort(probs)[::-1][:3]
-                    top3 = [{"label": CLASS_NAMES[i], "prob": round(float(probs[i]), 4)} for i in top3_idx]
+                    top3 = _format_top3(probs)
                     streak_count = streak_count + 1 if pred_label == streak_label else 1
                     streak_label = pred_label
                     fuzzy_score, fuzzy_decision = evaluate_fuzzy_gate(conf, min(1.0, streak_count / 8.0))

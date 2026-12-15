@@ -1,18 +1,19 @@
 """Cross-dataset evaluation on Vishesta/Dataset/*/Original."""
 
-from pathlib import Path
 import torch
 from PIL import Image
 
+from config import CLASS_NAMES_PATH, MODEL_PATH, PROJECT_ROOT
 from xai_utils import load_isl_model, predict_pil
 
-PROJECT_ROOT = Path(__file__).resolve().parent.parent
 EXT_DIR = PROJECT_ROOT / "data" / "external_isl_2" / "Dataset"
-MODEL_PATH = PROJECT_ROOT / "models" / "mobilenetv2_isl.pth"
-CLASS_NAMES_PATH = PROJECT_ROOT / "models" / "class_names.json"
 
 
 def main():
+    if not EXT_DIR.exists():
+        print(f"External dataset directory not found: {EXT_DIR}")
+        return
+
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
     model, class_names = load_isl_model(MODEL_PATH, CLASS_NAMES_PATH, device)
 
@@ -47,6 +48,10 @@ def main():
 
         top_preds = sorted(pred_counts.items(), key=lambda x: x[1], reverse=True)[:3]
         print(f"Class {cls}: Top-1={cls_ok}/{len(files)} ({100*cls_ok/len(files):5.1f}%) | Top-3={cls_top3}/{len(files)} | Top preds={top_preds}")
+
+    if total == 0:
+        print("No external images found.")
+        return
 
     print(f"\nOverall External Top-1: {correct}/{total} ({100*correct/total:.2f}%)")
     print(f"Overall External Top-3: {top3_correct}/{total} ({100*top3_correct/total:.2f}%)")

@@ -16,6 +16,14 @@ from PIL import Image
 PROJECT_ROOT = Path(__file__).resolve().parent
 sys.path.append(str(PROJECT_ROOT / "src"))
 
+from config import (
+    AE_CFG_PATH,
+    AE_PATH,
+    CLASS_NAMES_PATH,
+    MODEL_PATH,
+    OUTPUT_DIR,
+    TEST_DIR,
+)
 from fuzzy_gate import evaluate_fuzzy_gate
 from sequence_emergency import compute_sequence_attention, contextualize_emergency_message
 from xai_utils import (
@@ -29,9 +37,7 @@ from xai_utils import (
     predict_pil,
 )
 
-MODEL_PATH = PROJECT_ROOT / "models" / "mobilenetv2_isl.pth"
-CLASS_NAMES_PATH = PROJECT_ROOT / "models" / "class_names.json"
-AE_PATH = PROJECT_ROOT / "models" / "gesture_autoencoder.pth"
+
 AE_CFG_PATH = PROJECT_ROOT / "models" / "ae_config.json"
 TEST_DIR = PROJECT_ROOT / "data" / "unified_dataset" / "test"
 OUTPUT_DIR = PROJECT_ROOT / "outputs"

@@ -1,24 +1,14 @@
 """End-to-end test of the upgraded Sign Language + Autoencoder OOD + Fuzzy + Sequence pipeline."""
 
-import sys
-from pathlib import Path
-
 import numpy as np
 import torch
 from PIL import Image
 
-PROJECT_ROOT = Path(__file__).resolve().parent.parent
-sys.path.append(str(PROJECT_ROOT / "src"))
-
+from config import AE_CFG_PATH, AE_PATH, CLASS_NAMES_PATH, MODEL_PATH, PROJECT_ROOT, TEST_DIR
 from fuzzy_gate import evaluate_fuzzy_gate
 from sequence_emergency import compute_sequence_attention, contextualize_emergency_message
 from xai_utils import check_ood_gesture, load_autoencoder_ood, load_isl_model, predict_pil
 
-MODEL_PATH = PROJECT_ROOT / "models" / "mobilenetv2_isl.pth"
-CLASS_NAMES_PATH = PROJECT_ROOT / "models" / "class_names.json"
-AE_PATH = PROJECT_ROOT / "models" / "gesture_autoencoder.pth"
-AE_CFG_PATH = PROJECT_ROOT / "models" / "ae_config.json"
-TEST_DIR = PROJECT_ROOT / "data" / "unified_dataset" / "test"
 ASL_DIR = PROJECT_ROOT / "data" / "external_isl_2" / "Dataset"
 
 
@@ -27,7 +17,6 @@ def main():
     model, class_names = load_isl_model(MODEL_PATH, CLASS_NAMES_PATH, device)
     ae, ae_cfg = load_autoencoder_ood(AE_PATH, AE_CFG_PATH, device)
 
-    # 1. Test Unified Test Set (1,612 images) + Autoencoder OOD Pass Rate
     total, correct, ood_flagged = 0, 0, 0
     for cls in class_names:
         for fpath in sorted((TEST_DIR / cls).iterdir()):
@@ -39,9 +28,9 @@ def main():
                 ood_flagged += 1
             if pred == cls:
                 correct += 1
-    print(f"[1] Unified Test Set: Accuracy={correct}/{total} ({100*correct/total:.2f}%) | Valid-Gesture OOD Pass Rate={total-ood_flagged}/{total} ({100*(total-ood_flagged)/total:.2f}%)")
+    if total:
+        print(f"[1] Unified Test Set: Accuracy={correct}/{total} ({100*correct/total:.2f}%) | Valid-Gesture OOD Pass Rate={total-ood_flagged}/{total} ({100*(total-ood_flagged)/total:.2f}%)")
 
-    # 2. Test 1-Handed ASL Dataset (208 images) + OOD Pass Rate
     asl_total, asl_top1, asl_top3, asl_ood = 0, 0, 0, 0
     for cls in class_names:
         orig = ASL_DIR / cls / "Original"
@@ -61,9 +50,11 @@ def main():
                 asl_top1 += 1
             if cls in top3:
                 asl_top3 += 1
-    print(f"[2] 1-Handed ASL Set: Top-1={asl_top1}/{asl_total} ({100*asl_top1/asl_total:.2f}%) | Top-3={asl_top3}/{asl_total} ({100*asl_top3/asl_total:.2f}%) | OOD Pass={asl_total-asl_ood}/{asl_total}")
+    if asl_total:
+        print(f"[2] 1-Handed ASL Set: Top-1={asl_top1}/{asl_total} ({100*asl_top1/asl_total:.2f}%) | Top-3={asl_top3}/{asl_total} ({100*asl_top3/asl_total:.2f}%) | OOD Pass={asl_total-asl_ood}/{asl_total}")
+    else:
+        print("[2] 1-Handed ASL Set: skipped (external_isl_2 not present)")
 
-    # 3. Test Synthetic Non-Hand OOD Images (50 random 64x64 noise frames)
     rng = np.random.default_rng(42)
     ood_rejected = 0
     for _ in range(50):
@@ -74,7 +65,6 @@ def main():
             ood_rejected += 1
     print(f"[3] Non-Hand OOD Rejection Test: {ood_rejected}/50 ({100*ood_rejected/50:.1f}%) rejected")
 
-    # 4. Test Fuzzy Gate + Sequence Emergency Contextualizer
     s1, d1 = evaluate_fuzzy_gate(confidence=0.95, streak_ratio=1.0)
     s2, d2 = evaluate_fuzzy_gate(confidence=0.55, streak_ratio=0.4)
     ctx = contextualize_emergency_message("HELP")

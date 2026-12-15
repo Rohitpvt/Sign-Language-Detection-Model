@@ -7,34 +7,33 @@ import numpy as np
 import torch
 from PIL import Image
 
-from landmark_utils import FEATURE_DIM, draw_hand_skeleton, extract_hand_features
-from train_landmarks import LandmarkMLP
+from config import CALIBRATION_PATH, LANDMARK_FEATURE_DIM
+from landmark_utils import draw_hand_skeleton, extract_hand_features
+from models_def import LandmarkMLP
 from xai_utils import EVAL_TRANSFORM
-
-CALIBRATION_PATH = Path(__file__).resolve().parent.parent / "models" / "user_calibration.json"
 
 
 def load_landmark_mlp(model_path: Path, num_classes: int, device: torch.device) -> LandmarkMLP | None:
     if not model_path.exists():
         return None
-    mlp = LandmarkMLP(FEATURE_DIM, num_classes).to(device)
+    mlp = LandmarkMLP(LANDMARK_FEATURE_DIM, num_classes).to(device)
     mlp.load_state_dict(torch.load(model_path, map_location=device, weights_only=True))
     mlp.eval()
     return mlp
 
 
-def load_calibration_bank() -> dict[str, list[list[float]]]:
-    if not CALIBRATION_PATH.exists():
+def load_calibration_bank(path: Path = CALIBRATION_PATH) -> dict[str, list[list[float]]]:
+    if not path.exists():
         return {}
     try:
-        return json.loads(CALIBRATION_PATH.read_text(encoding="utf-8"))
+        return json.loads(path.read_text(encoding="utf-8"))
     except Exception:
         return {}
 
 
-def save_calibration_bank(bank: dict[str, list[list[float]]]) -> None:
-    CALIBRATION_PATH.parent.mkdir(parents=True, exist_ok=True)
-    CALIBRATION_PATH.write_text(json.dumps(bank), encoding="utf-8")
+def save_calibration_bank(bank: dict[str, list[list[float]]], path: Path = CALIBRATION_PATH) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(bank), encoding="utf-8")
 
 
 def _calibration_boost(vec: np.ndarray, class_names: list[str], bank: dict[str, list[list[float]]]) -> np.ndarray | None:
@@ -52,8 +51,7 @@ def _calibration_boost(vec: np.ndarray, class_names: list[str], bank: dict[str, 
         centroid = np.mean(np.array(samples, dtype=np.float32), axis=0)
         c_norm = np.linalg.norm(centroid)
         if c_norm > 1e-6:
-            sim = float(np.dot(v, centroid / c_norm))
-            scores[idx] = max(0.0, sim)
+            scores[idx] = max(0.0, float(np.dot(v, centroid / c_norm)))
     if scores.max() <= 0:
         return None
     exp_s = np.exp((scores - scores.max()) * 8.0)
@@ -107,9 +105,7 @@ def predict_hybrid(
             probs = 0.70 * probs + 0.30 * cal_probs
 
     pred_idx = int(np.argmax(probs))
-    skeleton_rgb = None
-    if draw_skeleton:
-        skeleton_rgb = draw_hand_skeleton(np.array(rgb_img, dtype=np.uint8), hands_list, bbox)
+    skeleton_rgb = draw_hand_skeleton(np.array(rgb_img, dtype=np.uint8), hands_list, bbox) if draw_skeleton else None
 
     return {
         "no_hand": False,
