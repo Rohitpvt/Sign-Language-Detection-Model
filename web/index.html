@@ -47,8 +47,8 @@
     .crosshair::before { content: ''; position: absolute; top: 50%; left: 0; width: 100%; height: 1px; background: rgba(232,237,242,0.4); transform: translateY(-50%); }
     .crosshair::after { content: ''; position: absolute; left: 50%; top: 0; height: 100%; width: 1px; background: rgba(232,237,242,0.4); transform: translateX(-50%); }
 
-    .text-fluid-giant { font-size: clamp(3.5rem, 9.5vw, 9.5rem); line-height: 0.86; letter-spacing: -0.055em; font-weight: 700; }
-    .text-fluid-h2 { font-size: clamp(2.25rem, 4.5vw, 4.5rem); line-height: 0.95; letter-spacing: -0.04em; font-weight: 500; }
+    .text-fluid-giant { font-size: clamp(2.15rem, 9vw, 9.5rem); line-height: 0.88; letter-spacing: -0.05em; font-weight: 700; }
+    .text-fluid-h2 { font-size: clamp(1.75rem, 4.5vw, 4.5rem); line-height: 0.98; letter-spacing: -0.04em; font-weight: 500; }
     .notch-clip { clip-path: polygon(0 0, calc(100% - 0.75rem) 0, 100% 0.75rem, 100% 100%, 0.75rem 100%, 0 calc(100% - 0.75rem)); }
 
     @keyframes pulse-ring { 0% { transform: scale(1); opacity: 0.9; } 100% { transform: scale(2.1); opacity: 0; } }
@@ -66,7 +66,7 @@
     }
 
     .acc-row .acc-content { max-height: 0; overflow: hidden; opacity: 0; transition: all 0.6s cubic-bezier(0.87, 0, 0.13, 1); }
-    .acc-row.active-row .acc-content { max-height: 30rem; opacity: 1; margin-top: 1.5rem; }
+    .acc-row.active-row .acc-content { max-height: 45rem; opacity: 1; margin-top: 1.25rem; }
     .acc-row.active-row .acc-icon { transform: rotate(45deg); }
   </style>
 </head>
@@ -92,15 +92,15 @@
   </div>
 
   <!-- Floating HUD Navigation -->
-  <nav class="fixed top-[1.25rem] left-1/2 -translate-x-1/2 w-[calc(100%-2rem)] max-w-[90rem] z-50 flex justify-between items-center h-[4rem] px-[1.5rem] bg-[rgba(4,4,4,0.72)] backdrop-blur-xl tech-border">
-    <a href="#" class="flex items-center gap-[0.875rem] group cursor-pointer z-10">
-      <div class="relative w-[2rem] h-[2rem] flex items-center justify-center">
+  <nav class="fixed top-[0.75rem] sm:top-[1.25rem] left-1/2 -translate-x-1/2 w-[calc(100%-1.5rem)] sm:w-[calc(100%-2rem)] max-w-[90rem] z-50 flex justify-between items-center h-[3.5rem] sm:h-[4rem] px-3 sm:px-[1.5rem] bg-[rgba(4,4,4,0.8)] backdrop-blur-xl tech-border">
+    <a href="#" class="flex items-center gap-2 sm:gap-[0.875rem] group cursor-pointer z-10 min-w-0">
+      <div class="relative w-[1.6rem] h-[1.6rem] sm:w-[2rem] sm:h-[2rem] flex items-center justify-center shrink-0">
         <svg viewBox="0 0 40 40" fill="none" stroke="currentColor" class="w-full h-full text-[#E8EDF2]">
           <polygon points="20 2 38 20 20 38 2 20" stroke-width="1.5" class="origin-center group-hover:rotate-90 transition-transform duration-700"></polygon>
           <circle cx="20" cy="20" r="4" fill="currentColor"></circle>
         </svg>
       </div>
-      <span class="font-bold text-[1rem] tracking-[-0.04em] uppercase">SIGN // MERIDYN</span>
+      <span class="font-bold text-[0.825rem] sm:text-[1rem] tracking-[-0.04em] uppercase truncate">SIGN // MERIDYN</span>
     </a>
 
     <div class="hidden lg:flex items-center gap-[3rem] h-full">
@@ -115,14 +115,14 @@
         <span class="text-[0.5625rem] font-mono-custom text-[#5A5E63] uppercase tracking-[0.18em]">Model State</span>
         <span id="nav-device" class="text-[0.6875rem] font-mono-custom text-[#22C55E] uppercase tracking-[0.18em]">CUDA // READY</span>
       </div>
-      <a href="#console" class="flex items-center justify-center h-[2.5rem] px-[1.25rem] bg-[#E8EDF2] text-[#040404] font-bold text-[0.6875rem] font-mono-custom uppercase tracking-[0.18em] notch-clip hover:bg-white transition-colors">
+      <a href="#console" class="flex items-center justify-center h-[2.25rem] sm:h-[2.5rem] px-3 sm:px-[1.25rem] bg-[#E8EDF2] text-[#040404] font-bold text-[0.6rem] sm:text-[0.6875rem] font-mono-custom uppercase tracking-[0.14em] sm:tracking-[0.18em] notch-clip hover:bg-white transition-colors whitespace-nowrap">
         Launch Console
       </a>
     </div>
   </nav>
 
   <!-- S.01 HERO -->
-  <section class="relative min-h-[92svh] pt-[9.5rem] pb-[4rem] px-[1.5rem] md:px-[3rem] lg:px-[5rem] flex flex-col justify-end z-10 overflow-hidden bg-[#040404]" id="hero">
+  <section class="relative min-h-[85svh] lg:min-h-[92svh] pt-[6.5rem] lg:pt-[9.5rem] pb-[3rem] lg:pb-[4rem] px-4 sm:px-[1.5rem] md:px-[3rem] lg:px-[5rem] flex flex-col justify-end z-10 overflow-hidden bg-[#040404]" id="hero">
     <div class="absolute inset-0 z-0 flex justify-center items-center opacity-20 pointer-events-none">
       <div class="w-[120vw] h-[120vh] bg-dot-pattern"></div>
     </div>
@@ -215,14 +215,14 @@
   </section>
 
   <!-- S.03 LIVE SIGN RECOGNITION & EMERGENCY CONSOLE -->
-  <section id="console" class="relative py-[6rem] px-[1.5rem] md:px-[3rem] lg:px-[5rem] z-10">
+  <section id="console" class="relative py-[3.5rem] lg:py-[6rem] px-4 sm:px-[1.5rem] md:px-[3rem] lg:px-[5rem] z-10">
     <div class="max-w-[90rem] mx-auto">
-      <div class="flex flex-col md:flex-row justify-between items-start md:items-end mb-[3rem] gap-6">
+      <div class="flex flex-col md:flex-row justify-between items-start md:items-end mb-[2rem] lg:mb-[3rem] gap-4 sm:gap-6">
         <div>
           <div class="text-[0.625rem] font-mono-custom text-[#5A5E63] uppercase tracking-[0.25em] mb-2">01 // Real-Time Inference &amp; SOS Dispatch</div>
           <h2 class="text-fluid-h2 text-[#E8EDF2] uppercase">Live Recognition Console</h2>
         </div>
-        <div class="flex flex-wrap gap-2">
+        <div class="flex flex-wrap gap-2 w-full md:w-auto">
           <button onclick="setMode('sample')" id="btn-mode-sample" class="mode-btn px-4 py-2 text-[0.6875rem] font-mono-custom uppercase tracking-[0.16em] bg-[#E8EDF2] text-[#040404] font-bold">Test Sample</button>
           <button onclick="setMode('upload')" id="btn-mode-upload" class="mode-btn px-4 py-2 text-[0.6875rem] font-mono-custom uppercase tracking-[0.16em] tech-border text-[#8A8F96]">Upload Image</button>
           <button onclick="setMode('webcam')" id="btn-mode-webcam" class="mode-btn px-4 py-2 text-[0.6875rem] font-mono-custom uppercase tracking-[0.16em] tech-border text-[#8A8F96]">Live Webcam</button>
@@ -231,7 +231,7 @@
 
       <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
         <!-- Left Input Viewport -->
-        <div class="lg:col-span-5 tech-border bg-[#080808] p-[1.75rem] flex flex-col gap-5">
+        <div class="lg:col-span-5 tech-border bg-[#080808] p-4 sm:p-[1.75rem] flex flex-col gap-4 sm:gap-5">
           <div class="flex justify-between items-center">
             <span class="text-[0.625rem] font-mono-custom text-[#8A8F96] uppercase tracking-[0.2em]">Input Sensor Feed</span>
             <label class="flex items-center gap-2 text-[0.625rem] font-mono-custom text-[#8A8F96] uppercase tracking-[0.15em] cursor-pointer">
@@ -295,32 +295,32 @@
               <span class="text-[0.5625rem] font-mono-custom text-[#5A5E63] uppercase tracking-[0.18em]">Few-Shot Hand Calibration</span>
               <span id="cal-status" class="text-[0.5625rem] font-mono-custom text-[#8A8F96] uppercase">0 samples</span>
             </div>
-            <div class="flex gap-2">
+            <div class="flex flex-wrap gap-2">
               <select id="cal-letter" class="bg-[#040404] border border-white/15 px-2.5 py-1.5 text-[0.75rem] font-mono-custom text-[#E8EDF2]"></select>
-              <button onclick="captureCalibration()" class="flex-1 py-1.5 tech-border text-[0.625rem] font-mono-custom uppercase tracking-[0.14em] text-[#E8EDF2]">+ Calibrate Frame</button>
+              <button onclick="captureCalibration()" class="flex-1 min-w-[8rem] py-1.5 tech-border text-[0.625rem] font-mono-custom uppercase tracking-[0.14em] text-[#E8EDF2]">+ Calibrate Frame</button>
               <button onclick="clearCalibration()" class="px-3 py-1.5 tech-border text-[0.625rem] font-mono-custom uppercase text-[#8A8F96]">Reset</button>
             </div>
           </div>
         </div>
 
         <!-- Right Telemetry & Emergency Panel -->
-        <div class="lg:col-span-7 tech-border bg-[#080808] p-[1.75rem] flex flex-col justify-between gap-6">
+        <div class="lg:col-span-7 tech-border bg-[#080808] p-4 sm:p-[1.75rem] flex flex-col justify-between gap-6">
           <div>
-            <div class="flex justify-between items-center mb-4">
+            <div class="flex flex-wrap justify-between items-center gap-2 mb-4">
               <span class="text-[0.625rem] font-mono-custom text-[#8A8F96] uppercase tracking-[0.2em]">Neural Telemetry Output</span>
-              <span id="ood-badge" class="min-w-[14rem] text-center text-[0.625rem] font-mono-custom uppercase tracking-[0.16em] px-2.5 py-1 border border-[#22C55E]/40 text-[#22C55E]">VALID HAND GESTURE</span>
+              <span id="ood-badge" class="sm:min-w-[14rem] text-center text-[0.5625rem] sm:text-[0.625rem] font-mono-custom uppercase tracking-[0.14em] px-2.5 py-1 border border-[#22C55E]/40 text-[#22C55E]">VALID HAND GESTURE</span>
             </div>
 
-            <div class="grid grid-cols-3 gap-4 mb-6">
-              <div class="tech-border bg-[#040404] p-4 h-[7.75rem] flex flex-col justify-between">
+            <div class="grid grid-cols-2 sm:grid-cols-3 gap-3 sm:gap-4 mb-6">
+              <div class="tech-border bg-[#040404] p-3 sm:p-4 h-[6.75rem] sm:h-[7.75rem] flex flex-col justify-between">
                 <div class="text-[0.5625rem] font-mono-custom text-[#5A5E63] uppercase tracking-[0.18em]">Predicted Sign</div>
-                <div id="out-label" class="text-[3rem] font-doto font-bold text-[#E8EDF2] leading-none">--</div>
+                <div id="out-label" class="text-[2.5rem] sm:text-[3rem] font-doto font-bold text-[#E8EDF2] leading-none">--</div>
               </div>
-              <div class="tech-border bg-[#040404] p-4 h-[7.75rem] flex flex-col justify-between">
+              <div class="tech-border bg-[#040404] p-3 sm:p-4 h-[6.75rem] sm:h-[7.75rem] flex flex-col justify-between">
                 <div class="text-[0.5625rem] font-mono-custom text-[#5A5E63] uppercase tracking-[0.18em]">Confidence</div>
-                <div id="out-conf" class="text-[2.25rem] font-doto font-bold text-[#E8EDF2] leading-none tabular-nums">--%</div>
+                <div id="out-conf" class="text-[1.75rem] sm:text-[2.25rem] font-doto font-bold text-[#E8EDF2] leading-none tabular-nums">--%</div>
               </div>
-              <div class="tech-border bg-[#040404] p-4 h-[7.75rem] flex flex-col justify-between overflow-hidden">
+              <div class="col-span-2 sm:col-span-1 tech-border bg-[#040404] p-3 sm:p-4 h-[6.25rem] sm:h-[7.75rem] flex flex-col justify-between overflow-hidden">
                 <div class="text-[0.5625rem] font-mono-custom text-[#5A5E63] uppercase tracking-[0.18em]">Fuzzy FIS / MSE</div>
                 <div>
                   <div id="out-fis" class="text-[1.15rem] font-doto font-bold text-[#E8EDF2] leading-tight whitespace-nowrap truncate">--</div>
@@ -383,9 +383,9 @@
               <!-- Bidirectional Responder Text -> ISL Visuals -->
               <div class="border-t border-white/10 pt-4 mt-4">
                 <div class="text-[0.5625rem] font-mono-custom text-[#5A5E63] uppercase tracking-[0.18em] mb-2">Bidirectional Responder Reply (Text → ISL Sign Sequence)</div>
-                <div class="flex gap-2 mb-3">
+                <div class="flex flex-col sm:flex-row gap-2 mb-3">
                   <input id="responder-input" type="text" placeholder="Type reply for signer (e.g. WAIT SAFE)..." class="flex-1 bg-[#040404] border-b border-white/20 px-3 py-2 font-mono-custom text-[0.75rem] text-[#E8EDF2]" />
-                  <button onclick="renderTextToISL()" class="px-4 py-2 tech-border text-[0.625rem] font-mono-custom uppercase text-[#E8EDF2]">Translate → ISL</button>
+                  <button onclick="renderTextToISL()" class="px-4 py-2 tech-border text-[0.625rem] font-mono-custom uppercase text-[#E8EDF2] whitespace-nowrap">Translate → ISL</button>
                 </div>
                 <div id="responder-cards" class="flex flex-wrap gap-2"></div>
               </div>
@@ -397,7 +397,7 @@
   </section>
 
   <!-- S.04 EXPLAINABLE AI (XAI) LAB -->
-  <section id="xai-lab" class="relative py-[6rem] px-[1.5rem] md:px-[3rem] lg:px-[5rem] border-t border-white/10 z-10">
+  <section id="xai-lab" class="relative py-[3.5rem] lg:py-[6rem] px-4 sm:px-[1.5rem] md:px-[3rem] lg:px-[5rem] border-t border-white/10 z-10">
     <div class="max-w-[90rem] mx-auto">
       <div class="flex flex-col md:flex-row justify-between items-start md:items-end mb-[3rem] gap-4">
         <div>
@@ -437,16 +437,16 @@
   </section>
 
   <!-- S.05 BENCHMARKS & LATENT SPACE -->
-  <section id="benchmarks" class="relative py-[6rem] px-[1.5rem] md:px-[3rem] lg:px-[5rem] border-t border-white/10 z-10">
+  <section id="benchmarks" class="relative py-[3.5rem] lg:py-[6rem] px-4 sm:px-[1.5rem] md:px-[3rem] lg:px-[5rem] border-t border-white/10 z-10">
     <div class="max-w-[90rem] mx-auto">
-      <div class="mb-[3rem]">
+      <div class="mb-[2rem] lg:mb-[3rem]">
         <div class="text-[0.625rem] font-mono-custom text-[#5A5E63] uppercase tracking-[0.25em] mb-2">03 // Unit 4 Foundational Comparison &amp; Unit 2 Latent Space</div>
         <h2 class="text-fluid-h2 text-[#E8EDF2] uppercase">Benchmarks &amp; Telemetry</h2>
       </div>
 
       <!-- Case-File Benchmark Table -->
-      <div class="tech-border bg-[#080808] p-6 mb-8 overflow-x-auto">
-        <table class="w-full text-left border-collapse">
+      <div class="tech-border bg-[#080808] p-4 sm:p-6 mb-8 overflow-x-auto">
+        <table class="w-full min-w-[34rem] text-left border-collapse">
           <thead>
             <tr class="border-b border-white/10 text-[0.625rem] font-mono-custom text-[#5A5E63] uppercase tracking-[0.2em]">
               <th class="py-3 pr-4">Architecture</th>
@@ -486,63 +486,63 @@
   </section>
 
   <!-- S.06 SYLLABUS ARCHITECTURE ACCORDION -->
-  <section id="architecture" class="relative py-[6rem] px-[1.5rem] md:px-[3rem] lg:px-[5rem] border-t border-white/10 z-10">
+  <section id="architecture" class="relative py-[3.5rem] lg:py-[6rem] px-4 sm:px-[1.5rem] md:px-[3rem] lg:px-[5rem] border-t border-white/10 z-10">
     <div class="max-w-[90rem] mx-auto">
-      <div class="mb-[3rem]">
+      <div class="mb-[2rem] lg:mb-[3rem]">
         <div class="text-[0.625rem] font-mono-custom text-[#5A5E63] uppercase tracking-[0.25em] mb-2">04 // Advance Machine Learning Syllabus Mapping</div>
         <h2 class="text-fluid-h2 text-[#E8EDF2] uppercase">System Protocols</h2>
       </div>
 
       <div class="divide-y divide-white/10 border-y border-white/10">
-        <div class="acc-row active-row py-6 cursor-pointer" onclick="this.classList.toggle('active-row')">
-          <div class="flex justify-between items-center">
-            <div class="flex items-center gap-6">
-              <span class="font-mono-custom text-[0.75rem] text-[#5A5E63]">01</span>
-              <span class="text-[1.35rem] md:text-[1.75rem] font-medium uppercase tracking-[-0.02em]">Unit 1 — Fuzzy Inference Gate &amp; Representation Embeddings</span>
+        <div class="acc-row active-row py-5 sm:py-6 cursor-pointer" onclick="this.classList.toggle('active-row')">
+          <div class="flex justify-between items-center gap-3">
+            <div class="flex items-center gap-3 sm:gap-6 min-w-0">
+              <span class="font-mono-custom text-[0.75rem] text-[#5A5E63] shrink-0">01</span>
+              <span class="text-[1rem] sm:text-[1.35rem] md:text-[1.75rem] font-medium uppercase tracking-[-0.02em]">Unit 1 — Fuzzy Inference Gate &amp; Representation Embeddings</span>
             </div>
-            <span class="acc-icon text-2xl font-mono-custom transition-transform duration-500">+</span>
+            <span class="acc-icon text-2xl font-mono-custom transition-transform duration-500 shrink-0">+</span>
           </div>
-          <div class="acc-content text-[#8A8F96] text-[0.95rem] leading-relaxed pl-10">
+          <div class="acc-content text-[#8A8F96] text-[0.9rem] sm:text-[0.95rem] leading-relaxed pl-0 sm:pl-10">
             Mamdani Fuzzy Inference System (<code>src/fuzzy_gate.py</code>) fuses softmax probability and frame-hold streak ratio into <code>AUTO_APPEND</code>, <code>HOLD_VERIFY</code>, or <code>REJECT</code>. Penultimate 1280-D embeddings capture latent gesture geometry across 26 classes.
           </div>
         </div>
 
-        <div class="acc-row py-6 cursor-pointer" onclick="this.classList.toggle('active-row')">
-          <div class="flex justify-between items-center">
-            <div class="flex items-center gap-6">
-              <span class="font-mono-custom text-[0.75rem] text-[#5A5E63]">02</span>
-              <span class="text-[1.35rem] md:text-[1.75rem] font-medium uppercase tracking-[-0.02em]">Unit 2 — Convolutional Autoencoder OOD &amp; Sequence Attention</span>
+        <div class="acc-row py-5 sm:py-6 cursor-pointer" onclick="this.classList.toggle('active-row')">
+          <div class="flex justify-between items-center gap-3">
+            <div class="flex items-center gap-3 sm:gap-6 min-w-0">
+              <span class="font-mono-custom text-[0.75rem] text-[#5A5E63] shrink-0">02</span>
+              <span class="text-[1rem] sm:text-[1.35rem] md:text-[1.75rem] font-medium uppercase tracking-[-0.02em]">Unit 2 — Convolutional Autoencoder OOD &amp; Sequence Attention</span>
             </div>
-            <span class="acc-icon text-2xl font-mono-custom transition-transform duration-500">+</span>
+            <span class="acc-icon text-2xl font-mono-custom transition-transform duration-500 shrink-0">+</span>
           </div>
-          <div class="acc-content text-[#8A8F96] text-[0.95rem] leading-relaxed pl-10">
-            A 32-D Convolutional Autoencoder (<code>src/train_autoencoder.py</code>) rejects non-hand frames (100% noise rejection at MSE threshold <code>0.0130</code>), while Sequence Attention weights highlight emergency keywords (<code>HELP</code>, <code>DOCTOR</code>, <code>FIRE</code>).
+          <div class="acc-content text-[#8A8F96] text-[0.9rem] sm:text-[0.95rem] leading-relaxed pl-0 sm:pl-10">
+            A 32-D Convolutional Autoencoder (<code>src/train_autoencoder.py</code>) rejects non-hand frames (100% noise rejection at MSE threshold <code>0.055</code>), while Sequence Attention weights highlight emergency keywords (<code>HELP</code>, <code>DOCTOR</code>, <code>FIRE</code>).
           </div>
         </div>
 
-        <div class="acc-row py-6 cursor-pointer" onclick="this.classList.toggle('active-row')">
-          <div class="flex justify-between items-center">
-            <div class="flex items-center gap-6">
-              <span class="font-mono-custom text-[0.75rem] text-[#5A5E63]">03</span>
-              <span class="text-[1.35rem] md:text-[1.75rem] font-medium uppercase tracking-[-0.02em]">Unit 3 — Grad-CAM, LIME, SHAP &amp; Deletion Faithfulness</span>
+        <div class="acc-row py-5 sm:py-6 cursor-pointer" onclick="this.classList.toggle('active-row')">
+          <div class="flex justify-between items-center gap-3">
+            <div class="flex items-center gap-3 sm:gap-6 min-w-0">
+              <span class="font-mono-custom text-[0.75rem] text-[#5A5E63] shrink-0">03</span>
+              <span class="text-[1rem] sm:text-[1.35rem] md:text-[1.75rem] font-medium uppercase tracking-[-0.02em]">Unit 3 — Grad-CAM, LIME, SHAP &amp; Deletion Faithfulness</span>
             </div>
-            <span class="acc-icon text-2xl font-mono-custom transition-transform duration-500">+</span>
+            <span class="acc-icon text-2xl font-mono-custom transition-transform duration-500 shrink-0">+</span>
           </div>
-          <div class="acc-content text-[#8A8F96] text-[0.95rem] leading-relaxed pl-10">
+          <div class="acc-content text-[#8A8F96] text-[0.9rem] sm:text-[0.95rem] leading-relaxed pl-0 sm:pl-10">
             Every prediction can be audited via Grad-CAM, LIME superpixels, and SHAP PartitionExplainer, quantitatively verified by Top-20% Deletion Faithfulness (up to <code>87.70%</code> confidence drop on <code>P</code>) and protected by human-in-the-loop SOS confirmation.
           </div>
         </div>
 
-        <div class="acc-row py-6 cursor-pointer" onclick="this.classList.toggle('active-row')">
-          <div class="flex justify-between items-center">
-            <div class="flex items-center gap-6">
-              <span class="font-mono-custom text-[0.75rem] text-[#5A5E63]">04</span>
-              <span class="text-[1.35rem] md:text-[1.75rem] font-medium uppercase tracking-[-0.02em]">Unit 4 — Transfer Learning, Model Benchmarking &amp; LLM Alerting</span>
+        <div class="acc-row py-5 sm:py-6 cursor-pointer" onclick="this.classList.toggle('active-row')">
+          <div class="flex justify-between items-center gap-3">
+            <div class="flex items-center gap-3 sm:gap-6 min-w-0">
+              <span class="font-mono-custom text-[0.75rem] text-[#5A5E63] shrink-0">04</span>
+              <span class="text-[1rem] sm:text-[1.35rem] md:text-[1.75rem] font-medium uppercase tracking-[-0.02em]">Unit 4 — Transfer Learning, Model Benchmarking &amp; LLM Alerting</span>
             </div>
-            <span class="acc-icon text-2xl font-mono-custom transition-transform duration-500">+</span>
+            <span class="acc-icon text-2xl font-mono-custom transition-transform duration-500 shrink-0">+</span>
           </div>
-          <div class="acc-content text-[#8A8F96] text-[0.95rem] leading-relaxed pl-10">
-            Two-stage fine-tuning on unified 2-handed ISL + 1-handed ASL (<code>19,578</code> images) benchmarked across MobileNetV2 (<code>74.5 FPS</code>), EfficientNet-B0 (<code>55.1 FPS</code>), and ResNet50 (<code>48.2 FPS</code>), paired with an optional LLM API + offline bilingual responder contextualizer.
+          <div class="acc-content text-[#8A8F96] text-[0.9rem] sm:text-[0.95rem] leading-relaxed pl-0 sm:pl-10">
+            Two-stage fine-tuning on unified 2-handed ISL + 1-handed ASL (<code>19,578</code> images) benchmarked across MobileNetV2 (<code>74.5 FPS</code>), EfficientNet-B0 (<code>55.1 FPS</code>), and ResNet50 (<code>48.2 FPS</code>), paired with Google AI Studio (Gemini) + offline bilingual responder contextualizer.
           </div>
         </div>
       </div>
@@ -945,8 +945,8 @@
       const data = await res.json();
       const box = document.getElementById('responder-cards');
       box.innerHTML = (data.cards || []).map(c => c.url
-        ? `<div class="tech-border bg-[#040404] p-2.5 text-center w-[8.5rem]"><img src="${c.url}" class="w-full h-32 object-cover mb-1.5" /><div class="text-[0.875rem] font-mono-custom font-bold text-[#E8EDF2]">${c.char}</div></div>`
-        : `<div class="flex items-center px-3 text-[0.75rem] font-mono-custom text-[#5A5E63]">⎵</div>`
+        ? `<div class="tech-border bg-[#040404] p-2 sm:p-2.5 text-center w-[6rem] sm:w-[8.5rem]"><img src="${c.url}" class="w-full h-24 sm:h-32 object-cover mb-1.5" /><div class="text-[0.75rem] sm:text-[0.875rem] font-mono-custom font-bold text-[#E8EDF2]">${c.char}</div></div>`
+        : `<div class="flex items-center px-2 sm:px-3 text-[0.75rem] font-mono-custom text-[#5A5E63]">⎵</div>`
       ).join('');
     }
 
