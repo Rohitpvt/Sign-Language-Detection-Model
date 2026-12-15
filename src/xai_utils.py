@@ -79,6 +79,27 @@ def compute_gradcam(
         bwd_handle.remove()
 
 
+def compute_fast_cam(
+    model: nn.Module,
+    pil_img: Image.Image,
+    target_class_idx: int,
+    device: torch.device,
+) -> np.ndarray:
+    """Zero-backward Class Activation Map for real-time live webcam Grad-CAM overlay."""
+    rgb_img = pil_img.convert("RGB").resize((IMG_SIZE, IMG_SIZE))
+    tensor = EVAL_TRANSFORM(rgb_img).unsqueeze(0).to(device)
+    with torch.no_grad():
+        feat = model.features(tensor)[0]
+        weights = model.classifier[1].weight[target_class_idx].view(-1, 1, 1)
+        cam = torch.relu((weights * feat).sum(dim=0)).cpu().numpy()
+    if cam.max() > 0:
+        cam = cam / cam.max()
+    cam_resized = cv2.resize(cam, (IMG_SIZE, IMG_SIZE))
+    heatmap_bgr = cv2.applyColorMap(np.uint8(255 * cam_resized), cv2.COLORMAP_JET)
+    heatmap_rgb = cv2.cvtColor(heatmap_bgr, cv2.COLOR_BGR2RGB)
+    return cv2.addWeighted(np.array(rgb_img, dtype=np.uint8), 0.55, heatmap_rgb, 0.45, 0)
+
+
 def compute_lime_explanation(
     model: nn.Module,
     pil_img: Image.Image,

@@ -33,6 +33,7 @@ from sequence_emergency import (
 )
 from xai_utils import (
     check_ood_gesture,
+    compute_fast_cam,
     compute_gradcam,
     compute_lime_explanation,
     compute_shap_explanation,
@@ -58,6 +59,8 @@ if TEST_DIR.exists():
     app.mount("/samples", StaticFiles(directory=str(TEST_DIR)), name="samples")
 
 DEVICE = torch.device("cuda" if torch.cuda.is_available() else "cpu")
+if DEVICE.type == "cuda":
+    torch.backends.cudnn.benchmark = True
 MODEL, CLASS_NAMES = load_isl_model(MODEL_PATH, CLASS_NAMES_PATH, DEVICE)
 AE_MODEL, AE_CFG = (None, None)
 if AE_PATH.exists() and AE_CFG_PATH.exists():
@@ -66,6 +69,14 @@ if AE_PATH.exists() and AE_CFG_PATH.exists():
 LANDMARKER = create_hand_landmarker(num_hands=2, min_confidence=0.30)
 LANDMARK_MLP = load_landmark_mlp(LANDMARK_MLP_PATH, len(CLASS_NAMES), DEVICE)
 CALIBRATION_BANK = load_calibration_bank()
+
+# Warm up CUDA/cuDNN forward and Grad-CAM backward kernels once at startup
+try:
+    _warm_pil = Image.new("RGB", (224, 224), (128, 128, 128))
+    _ = predict_hybrid(_warm_pil, MODEL, CLASS_NAMES, DEVICE, landmarker=None, landmark_mlp=LANDMARK_MLP)
+    _ = compute_gradcam(MODEL, _warm_pil, 0, DEVICE)
+except Exception:
+    pass
 
 SERVER_LIVE_STATE = {
     "running": False,
@@ -84,7 +95,12 @@ SERVER_LIVE_STATE = {
 _LAST_ROI_PIL = None
 
 
-def _np_to_b64(rgb_arr: np.ndarray) -> str:
+def _np_to_b64(rgb_arr: np.ndarray, use_jpeg: bool = True) -> str:
+    if use_jpeg:
+        bgr = cv2.cvtColor(rgb_arr.astype(np.uint8), cv2.COLOR_RGB2BGR)
+        ok, buf = cv2.imencode(".jpg", bgr, [cv2.IMWRITE_JPEG_QUALITY, 82])
+        if ok:
+            return "data:image/jpeg;base64," + base64.b64encode(buf.tobytes()).decode("ascii")
     buf = io.BytesIO()
     Image.fromarray(rgb_arr.astype(np.uint8)).save(buf, format="PNG")
     return "data:image/png;base64," + base64.b64encode(buf.getvalue()).decode("ascii")
@@ -249,7 +265,7 @@ async def api_predict(
         "fuzzy_decision": fuzzy_decision,
     }
     if with_gradcam and not is_ood:
-        gradcam_rgb, _ = compute_gradcam(MODEL, res["crop_pil"], res["pred_idx"], DEVICE)
+        gradcam_rgb = compute_fast_cam(MODEL, res["crop_pil"], res["pred_idx"], DEVICE)
         full_rgb = np.array(pil_img.convert("RGB"), dtype=np.uint8)
         resp["gradcam_b64"] = _np_to_b64(_composite_gradcam_on_frame(full_rgb, gradcam_rgb, res.get("bbox")))
     if with_skeleton and res["skeleton_rgb"] is not None:
@@ -427,7 +443,7 @@ def video_feed(cam_index: int = 0, enable_ood: bool = True, with_gradcam: bool =
                     fuzzy_score, fuzzy_decision = evaluate_fuzzy_gate(conf, min(1.0, streak_count / 8.0))
                     vis_rgb = res["skeleton_rgb"]
                     if with_gradcam:
-                        gcam_rgb, _ = compute_gradcam(MODEL, res["crop_pil"], pred_idx, DEVICE)
+                        gcam_rgb = compute_fast_cam(MODEL, res["crop_pil"], pred_idx, DEVICE)
                         vis_rgb = _composite_gradcam_on_frame(vis_rgb, gcam_rgb, res.get("bbox"), alpha=0.45)
 
                     SERVER_LIVE_STATE.update({

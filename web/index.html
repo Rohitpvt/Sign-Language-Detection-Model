@@ -745,7 +745,8 @@
           roi.classList.remove('hidden');
           document.getElementById('btn-webcam-toggle').textContent = 'Stop Live Camera';
           statusEl.textContent = 'LIVE // Browser Webcam Active';
-          webcamTimer = setInterval(processWebcamFrame, 260);
+          webcamTimer = true;
+          runWebcamLoop();
           return;
         } catch (err) {
           statusEl.textContent = `Browser cam blocked (${err.name}). Switching to Server OpenCV Feed...`;
@@ -762,11 +763,32 @@
       preview.src = `/api/video_feed?cam_index=0&enable_ood=${ood}&with_gradcam=${gcam}&t=${Date.now()}`;
       document.getElementById('btn-webcam-toggle').textContent = 'Stop Live Camera';
       statusEl.textContent = 'LIVE // Server OpenCV Feed Active';
-      webcamTimer = setInterval(pollServerLiveState, 260);
+      webcamTimer = true;
+      runServerStateLoop();
+    }
+
+    async function runWebcamLoop() {
+      while (webcamTimer && webcamStream) {
+        try {
+          await processWebcamFrame();
+        } catch (_) {}
+        if (!webcamTimer) break;
+        await new Promise(r => setTimeout(r, 15));
+      }
+    }
+
+    async function runServerStateLoop() {
+      while (webcamTimer && serverCamActive) {
+        try {
+          await pollServerLiveState();
+        } catch (_) {}
+        if (!webcamTimer || !serverCamActive) break;
+        await new Promise(r => setTimeout(r, 80));
+      }
     }
 
     async function stopWebcam() {
-      if (webcamTimer) { clearInterval(webcamTimer); webcamTimer = null; }
+      webcamTimer = null;
       if (webcamStream) { webcamStream.getTracks().forEach(t => t.stop()); webcamStream = null; }
       if (serverCamActive) {
         serverCamActive = false;
