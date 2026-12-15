@@ -358,8 +358,10 @@
                 <button onclick="speakBuffer()" class="px-3 py-1.5 tech-border text-[0.625rem] font-mono-custom uppercase text-[#E8EDF2]">🔊 Speak Spelled Message</button>
               </div>
 
-              <div class="mb-3">
-                <input id="llm-api-key" type="password" placeholder="Optional Google AI Studio (Gemini) API Key — leave blank for offline bilingual mode" class="w-full bg-transparent border-b border-white/10 px-1 py-1.5 text-[0.6875rem] font-mono-custom text-[#8A8F96] focus:outline-none focus:border-white/40" />
+              <div class="mb-3 flex flex-wrap items-center gap-2">
+                <input id="llm-api-key" type="password" onkeydown="if(event.key==='Enter'){event.preventDefault();applyGeminiKey();}" placeholder="Optional Google AI Studio (Gemini) API Key — leave blank for offline bilingual mode" class="flex-1 min-w-[12rem] bg-transparent border-b border-white/10 px-1 py-1.5 text-[0.6875rem] font-mono-custom text-[#8A8F96] focus:outline-none focus:border-white/40" />
+                <button type="button" onclick="applyGeminiKey()" class="px-3 py-1.5 tech-border text-[0.625rem] font-mono-custom uppercase tracking-[0.12em] text-[#E8EDF2] hover:bg-white hover:text-[#040404] transition-colors">Apply Key</button>
+                <span id="llm-key-status" class="text-[0.5625rem] font-mono-custom uppercase tracking-[0.14em] text-[#8A8F96]">Offline Mode</span>
               </div>
 
               <!-- Emergency Banner -->
@@ -883,6 +885,24 @@
       }
     }
 
+    async function applyGeminiKey() {
+      const inp = document.getElementById('llm-api-key');
+      const status = document.getElementById('llm-key-status');
+      const key = (inp.value || '').trim();
+      if (key) {
+        sessionStorage.setItem('gemini_api_key', key);
+        status.textContent = 'Gemini Key Active';
+        status.className = 'text-[0.5625rem] font-mono-custom uppercase tracking-[0.14em] text-[#22C55E]';
+      } else {
+        sessionStorage.removeItem('gemini_api_key');
+        status.textContent = 'Offline Mode';
+        status.className = 'text-[0.5625rem] font-mono-custom uppercase tracking-[0.14em] text-[#8A8F96]';
+      }
+      if ((document.getElementById('msg-buffer').value || '').trim()) {
+        await updateEmergencyState();
+      }
+    }
+
     async function updateEmergencyState() {
       const msg = document.getElementById('msg-buffer').value;
       const fd = new FormData();
@@ -995,6 +1015,13 @@
       document.getElementById('cal-status').textContent = '0 calibrated samples';
     }
 
+    const savedGeminiKey = sessionStorage.getItem('gemini_api_key');
+    if (savedGeminiKey) {
+      document.getElementById('llm-api-key').value = savedGeminiKey;
+      const st = document.getElementById('llm-key-status');
+      st.textContent = 'Gemini Key Active';
+      st.className = 'text-[0.5625rem] font-mono-custom uppercase tracking-[0.14em] text-[#22C55E]';
+    }
     initOverview();
   </script>
 </body>
