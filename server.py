@@ -112,6 +112,11 @@ def favicon():
     return Response(status_code=204)
 
 
+@app.get("/.well-known/appspecific/com.chrome.devtools.json")
+def chrome_devtools_probe():
+    return Response(status_code=204)
+
+
 @app.get("/api/overview")
 def get_overview():
     def _read_json(path: Path, default):
